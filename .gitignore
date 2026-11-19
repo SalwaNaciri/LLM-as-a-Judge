@@ -218,3 +218,26 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project-specific exclusions
+
+# Environment variables and secrets
+.env.*
+!.env.example
+
+# Python environments
+.venv/
+venv/
+
+# IDE settings
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Benchmark temporary outputs
+*.tmp
+*.bak
