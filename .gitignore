@@ -241,3 +241,13 @@ desktop.ini
 # Benchmark temporary outputs
 *.tmp
 *.bak
+
+
+# Downloaded benchmark datasets
+data/raw/
+
+# Generated benchmark data
+data/processed/
+
+# Local sample data
+data/sample/*.jsonl
