@@ -8,10 +8,16 @@ modèle afin de pouvoir interpréter le résultat sans ambiguïté.
 """
 
 import random
+from collections.abc import Sequence
 from itertools import combinations
-from typing import Any, Sequence
+from typing import Any
 
-from .evaluator import JudgeClient, JudgeConfig, JudgeResponseError, _extract_json_object
+from .evaluator import (
+    JudgeClient,
+    JudgeConfig,
+    JudgeResponseError,
+    _extract_json_object,
+)
 from .prompts import PAIRWISE_PROMPT_VERSION, build_pairwise_prompt
 
 WINNER_VALUES = ("A", "B", "tie")
@@ -87,7 +93,9 @@ def compare_pair(
         except JudgeResponseError as exc:
             last_error = str(exc)
             continue
-        except Exception as exc:  # erreur réseau ou erreur du client juge
+        # Volontaire : toute erreur du client juge (réseau, quota, auth) doit
+        # devenir un résultat status="error" sans interrompre l'évaluation.
+        except Exception as exc:  # noqa: BLE001
             last_error = f"erreur du client juge : {exc}"
             break
 

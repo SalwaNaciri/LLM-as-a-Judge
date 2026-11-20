@@ -178,7 +178,9 @@ def evaluate_answer(
         except JudgeResponseError as exc:
             last_error = str(exc)
             continue
-        except Exception as exc:  # erreur réseau ou erreur du client juge
+        # Volontaire : toute erreur du client juge (réseau, quota, auth) doit
+        # devenir un résultat status="error" sans interrompre l'évaluation.
+        except Exception as exc:  # noqa: BLE001
             last_error = f"erreur du client juge : {exc}"
             break
 
@@ -230,7 +232,7 @@ def evaluate_file(
     config = config or JudgeConfig()
     responses = _load_json(responses_path)
     if not isinstance(responses, list):
-        raise ValueError("le fichier de réponses doit contenir une liste JSON")
+        raise TypeError("le fichier de réponses doit contenir une liste JSON")
 
     questions_map = _questions_by_id(questions)
     evaluations: list[dict[str, Any]] = []
@@ -288,12 +290,12 @@ def evaluate_file(
 
 
 __all__ = [
-    "JudgeClient",
-    "JudgeConfig",
-    "JudgeResponseError",
     "SCORE_KEYS",
     "SCORE_MAX",
     "SCORE_MIN",
+    "JudgeClient",
+    "JudgeConfig",
+    "JudgeResponseError",
     "evaluate_answer",
     "evaluate_file",
     "parse_judge_output",
