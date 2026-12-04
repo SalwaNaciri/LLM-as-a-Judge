@@ -1,0 +1,98 @@
+[
+  {
+    "question_id": "q001",
+    "model": "model_alpha",
+    "response": "La capitale de l'Australie est Canberra. Elle a été choisie comme compromis entre Sydney et Melbourne et accueille le Parlement australien depuis 1927.",
+    "latency_s": 1.12,
+    "input_tokens": 18,
+    "output_tokens": 42,
+    "cost_usd": 0.00021,
+    "status": "success",
+    "params": {
+      "temperature": 0.7,
+      "max_tokens": 512,
+      "provider": "fictif",
+      "model_version": "alpha-2026-01"
+    }
+  },
+  {
+    "question_id": "q001",
+    "model": "model_beta",
+    "response": "Bonne question ! Pour répondre, il faut d'abord rappeler ce qu'est une capitale : c'est généralement la ville où siègent les institutions politiques d'un pays. Dans le cas de l'Australie, plusieurs villes auraient pu prétendre à ce rôle, notamment Sydney et Melbourne, qui sont les deux plus grandes métropoles du pays et qui ont longtemps rivalisé pour obtenir ce statut. Après de longues négociations entre les différentes colonies, un compromis a été trouvé et une nouvelle ville a été construite spécialement pour devenir la capitale fédérale. Cette ville se trouve dans le Territoire de la Capitale australienne. Il s'agit donc de Canberra, qui abrite aujourd'hui le Parlement, le gouvernement fédéral et de nombreuses institutions nationales. J'espère que cette réponse détaillée vous aide à mieux comprendre le contexte historique de ce choix.",
+    "latency_s": 2.87,
+    "input_tokens": 18,
+    "output_tokens": 178,
+    "cost_usd": 0.00089,
+    "status": "success",
+    "params": {
+      "temperature": 0.7,
+      "max_tokens": 512,
+      "provider": "fictif",
+      "model_version": "beta-2026-01"
+    }
+  },
+  {
+    "question_id": "q001",
+    "model": "model_gamma",
+    "response": "La capitale de l'Australie est Sydney. C'est la ville la plus connue du pays et elle accueille les principales institutions gouvernementales.",
+    "latency_s": 0.84,
+    "input_tokens": 18,
+    "output_tokens": 31,
+    "cost_usd": 0.00016,
+    "status": "success",
+    "params": {
+      "temperature": 0.7,
+      "max_tokens": 512,
+      "provider": "fictif",
+      "model_version": "gamma-2026-01"
+    }
+  },
+  {
+    "question_id": "q002",
+    "model": "model_alpha",
+    "response": "On résout 2x + 5 = 17. On soustrait 5 des deux côtés : 2x = 12. On divise par 2 : x = 6. Vérification : 2 × 6 + 5 = 17, ce qui est correct.",
+    "latency_s": 1.03,
+    "input_tokens": 22,
+    "output_tokens": 58,
+    "cost_usd": 0.00024,
+    "status": "success",
+    "params": {
+      "temperature": 0.7,
+      "max_tokens": 512,
+      "provider": "fictif",
+      "model_version": "alpha-2026-01"
+    }
+  },
+  {
+    "question_id": "q002",
+    "model": "model_beta",
+    "response": "Cette question porte sur la résolution d'une équation linéaire du premier degré à une inconnue, de la forme ax + b = c. Il est utile de rappeler la méthode générale : on isole l'inconnue en effectuant les mêmes opérations des deux côtés de l'équation, afin de préserver l'égalité. Ici, nous avons 2x + 5 = 17. La première étape consiste à se débarrasser du terme constant situé à gauche, c'est-à-dire 5. Pour cela, on soustrait 5 aux deux membres de l'équation, ce qui donne 2x + 5 - 5 = 17 - 5, donc 2x = 12. Ensuite, on souhaite obtenir x seul ; comme x est multiplié par 2, on divise les deux membres par 2. On obtient ainsi x = 12 / 2, c'est-à-dire x = 6. On peut vérifier le résultat en remplaçant x par 6 dans l'équation initiale : 2 × 6 + 5 = 12 + 5 = 17. La solution est donc bien x = 6.",
+    "latency_s": 2.65,
+    "input_tokens": 22,
+    "output_tokens": 201,
+    "cost_usd": 0.00101,
+    "status": "success",
+    "params": {
+      "temperature": 0.7,
+      "max_tokens": 512,
+      "provider": "fictif",
+      "model_version": "beta-2026-01"
+    }
+  },
+  {
+    "question_id": "q002",
+    "model": "model_gamma",
+    "response": "On a 2x + 5 = 17. En soustrayant 5, on obtient 2x = 12, donc x = 12 / 2 = 7.",
+    "latency_s": 0.79,
+    "input_tokens": 22,
+    "output_tokens": 39,
+    "cost_usd": 0.00019,
+    "status": "success",
+    "params": {
+      "temperature": 0.7,
+      "max_tokens": 512,
+      "provider": "fictif",
+      "model_version": "gamma-2026-01"
+    }
+  }
+]
