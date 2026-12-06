@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.judge.client import LiteLLMJudgeClient  # noqa: E402
-from src.judge.evaluator import SCORE_KEYS, JudgeConfig, evaluate_file  # noqa: E402
+from src.judge.client import LiteLLMJudgeClient
+from src.judge.evaluator import SCORE_KEYS, JudgeConfig, evaluate_file
 
 
 def format_scores(evaluation: dict) -> str:

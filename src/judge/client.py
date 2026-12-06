@@ -6,7 +6,8 @@ peuvent injecter une fonction de completion factice sans aucun appel réseau.
 """
 
 import os
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from dotenv import load_dotenv
 
