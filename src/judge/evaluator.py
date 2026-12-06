@@ -128,11 +128,20 @@ def parse_judge_output(raw: str) -> dict[str, Any]:
     return result
 
 
-def _base_result(question_id: Any, model: str, config: JudgeConfig) -> dict[str, Any]:
+def _base_result(
+    question_id: Any,
+    model: str,
+    config: JudgeConfig,
+    *,
+    language: str | None = None,
+    question_type: str | None = None,
+) -> dict[str, Any]:
     """Construit un résultat vide conforme au contrat, avec les métadonnées du juge."""
     result: dict[str, Any] = {
         "question_id": question_id,
         "model": model,
+        "language": language,
+        "question_type": question_type,
         **{key: None for key in SCORE_KEYS},
         "overall_score": None,
         "justification": None,
@@ -155,6 +164,8 @@ def evaluate_answer(
     question_id: Any,
     model: str,
     config: JudgeConfig | None = None,
+    language: str | None = None,
+    question_type: str | None = None,
 ) -> dict[str, Any]:
     """Évalue une réponse candidate et retourne un dictionnaire conforme au contrat.
 
@@ -164,7 +175,13 @@ def evaluate_answer(
     """
     config = config or JudgeConfig()
     prompt = build_scoring_prompt(question, reference_answer, candidate_answer)
-    result = _base_result(question_id, model, config)
+    result = _base_result(
+        question_id,
+        model,
+        config,
+        language=language,
+        question_type=question_type,
+    )
 
     last_error: str | None = None
     # max_retries relances => max_retries + 1 tentatives au total.
@@ -202,16 +219,54 @@ def _load_json(path: str | Path) -> Any:
         return json.load(handle)
 
 
+OPTIONAL_QUESTION_FIELDS = (
+    "language",
+    "category",
+    "question_type",
+    "choices",
+    "correct_choice_index",
+)
+
+
+def _normalize_question(item: dict[str, Any]) -> dict[str, Any]:
+    """Copie la question en garantissant les champs optionnels (valeur None par défaut)."""
+    record = dict(item)
+    for key in OPTIONAL_QUESTION_FIELDS:
+        record.setdefault(key, None)
+    return record
+
+
 def _questions_by_id(questions: Any) -> dict[str, dict[str, Any]]:
     """Normalise les questions en un dictionnaire id -> question.
 
-    Accepte un chemin de fichier JSON, une liste de questions ou déjà un
-    dictionnaire id -> question.
+    Accepte un chemin de fichier JSON, une liste de questions, un dict
+    {"metadata": ..., "questions": [...]} (format benchmark.json) ou déjà un
+    dictionnaire id -> question. Chaque question peut être identifiée par
+    "id" ou "question_id" ; "id" a la priorité lorsque les deux existent.
+    Les champs optionnels (language, category, question_type, choices,
+    correct_choice_index) sont conservés s'ils sont présents.
     """
     data = _load_json(questions) if isinstance(questions, (str, Path)) else questions
+
     if isinstance(data, dict):
-        return {str(key): value for key, value in data.items()}
-    return {str(item["id"]): item for item in data}
+        # Format benchmark.json : {"metadata": ..., "questions": [...]}
+        if isinstance(data.get("questions"), list):
+            data = data["questions"]
+        else:
+            return {str(key): _normalize_question(value) for key, value in data.items()}
+
+    records: dict[str, dict[str, Any]] = {}
+    for item in data:
+        if "id" in item:
+            question_id = item["id"]
+        elif "question_id" in item:
+            question_id = item["question_id"]
+        else:
+            raise KeyError(
+                "question sans identifiant : clé 'id' ou 'question_id' requise"
+            )
+        records[str(question_id)] = _normalize_question(item)
+    return records
 
 
 def evaluate_file(
@@ -240,10 +295,19 @@ def evaluate_file(
     for response in responses:
         question_id = response.get("question_id")
         model = response.get("model", "unknown")
+        question = questions_map.get(str(question_id))
+        language = question.get("language") if question is not None else None
+        question_type = question.get("question_type") if question is not None else None
 
         # Une réponse non exploitable ne doit pas être envoyée au juge.
         if response.get("status") != "success":
-            skipped = _base_result(question_id, model, config)
+            skipped = _base_result(
+                question_id,
+                model,
+                config,
+                language=language,
+                question_type=question_type,
+            )
             skipped["status"] = "skipped"
             skipped["error"] = f"réponse ignorée : status={response.get('status')!r}"
             evaluations.append(skipped)
@@ -251,29 +315,58 @@ def evaluate_file(
 
         candidate_answer = response.get("response")
         if not isinstance(candidate_answer, str) or not candidate_answer.strip():
-            skipped = _base_result(question_id, model, config)
+            skipped = _base_result(
+                question_id,
+                model,
+                config,
+                language=language,
+                question_type=question_type,
+            )
             skipped["status"] = "skipped"
             skipped["error"] = "réponse ignorée : réponse candidate vide"
             evaluations.append(skipped)
             continue
 
-        question = questions_map.get(str(question_id))
         if question is None:
-            missing = _base_result(question_id, model, config)
+            missing = _base_result(
+                question_id,
+                model,
+                config,
+                language=language,
+                question_type=question_type,
+            )
             missing["attempts"] = 0
             missing["error"] = f"question introuvable pour question_id={question_id!r}"
             evaluations.append(missing)
             continue
 
+        reference_answer = question.get("reference_answer")
+        if not isinstance(reference_answer, str) or not reference_answer.strip():
+            missing_reference = _base_result(
+                question_id,
+                model,
+                config,
+                language=language,
+                question_type=question_type,
+            )
+            missing_reference["error"] = (
+                "reference_answer manquante ou vide pour "
+                f"question_id={question_id!r}"
+            )
+            evaluations.append(missing_reference)
+            continue
+
         evaluations.append(
             evaluate_answer(
                 question["question"],
-                question["reference_answer"],
+                reference_answer,
                 candidate_answer,
                 client,
                 question_id=question_id,
                 model=model,
                 config=config,
+                language=language,
+                question_type=question_type,
             )
         )
 

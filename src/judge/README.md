@@ -27,7 +27,7 @@ The judge scores five criteria, each as an integer from 1 to 5:
 
 `evaluate_file(responses_path, questions, client, ...)` expects:
 
-- **Questions**: a JSON list (or a dict keyed by question id). The evaluator reads `id`, `question`, and `reference_answer`. `category` and `difficulty` belong to the project data contract but are not used by the judge.
+- **Questions**: accepts a JSON list, a dict keyed by question id, or a `benchmark.json`-style dict `{"metadata": ..., "questions": [...]}`. Each question may be identified by `id` or `question_id` (`id` takes priority when both exist); the evaluator reads `question` and `reference_answer`. The optional fields `language`, `category`, `question_type`, `choices`, and `correct_choice_index` are carried through when present but are never required. A question with neither `id` nor `question_id` raises `KeyError`; a missing or empty `reference_answer` yields a `status="error"` record instead of crashing. `difficulty` belongs to the project data contract but is not used by the judge.
 - **Responses**: a JSON list of records with at least `question_id`, `model`, `response`, and `status`. Other runner fields (`latency_s`, `input_tokens`, `output_tokens`, `cost_usd`, `params`) are ignored by the judge. Only records with `status == "success"` and a non-empty `response` are evaluated.
 
 Question example from `tests/fixtures/sample_questions.json`:
@@ -69,7 +69,9 @@ Response example from `results/responses/sample_responses.json`:
 
 `evaluate_file()` returns a list of evaluation records and saves it to `results/evaluations/evaluations_<file_stem>.json`. Each record contains:
 
-`question_id`, `model`, `accuracy`, `relevance`, `completeness`, `clarity`, `instruction_following`, `overall_score`, `justification`, `judge_version`, `prompt_version`, `judge_params`, `status`, `attempts`, `error`.
+`question_id`, `model`, `language`, `question_type`, `accuracy`, `relevance`, `completeness`, `clarity`, `instruction_following`, `overall_score`, `justification`, `judge_version`, `prompt_version`, `judge_params`, `status`, `attempts`, `error`.
+
+`language` and `question_type` are copied from the question when available and are `null` otherwise (for example, for a missing question).
 
 Result shape (values are illustrative; no real evaluation is committed):
 
@@ -77,6 +79,8 @@ Result shape (values are illustrative; no real evaluation is committed):
 {
   "question_id": "q001",
   "model": "model_alpha",
+  "language": "fr",
+  "question_type": "open_ended",
   "accuracy": 5,
   "relevance": 5,
   "completeness": 5,

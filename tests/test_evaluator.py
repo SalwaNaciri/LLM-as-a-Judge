@@ -8,12 +8,14 @@ from src.judge.evaluator import (
     JudgeClient,
     JudgeConfig,
     JudgeResponseError,
+    _questions_by_id,
     evaluate_answer,
     evaluate_file,
     parse_judge_output,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
+BENCHMARK_FIXTURE = FIXTURES / "benchmark_sample.json"
 
 VALID_EVALUATION = {
     "accuracy": 5,
@@ -156,3 +158,125 @@ def test_generation_params_are_forwarded_and_recorded() -> None:
     assert result["judge_params"]["temperature"] == 0.1
     assert result["judge_params"]["max_tokens"] == 256
     assert result["judge_params"]["model"] == "judge-x"
+
+
+def test_questions_by_id_accepts_benchmark_wrapper() -> None:
+    questions = _questions_by_id(BENCHMARK_FIXTURE)
+
+    assert set(questions) == {"q001", "q121"}
+    assert questions["q001"]["language"] == "en"
+    assert questions["q001"]["question_type"] == "open_ended"
+    assert questions["q121"]["language"] == "fr"
+    assert questions["q121"]["question_type"] == "multiple_choice"
+    assert len(questions["q121"]["choices"]) == 4
+    assert questions["q121"]["correct_choice_index"] == 0
+
+
+def test_questions_by_id_accepts_legacy_list() -> None:
+    questions = _questions_by_id(FIXTURES / "sample_questions.json")
+
+    assert set(questions) == {"q001", "q002"}
+    assert questions["q001"]["question"]
+    assert questions["q001"]["reference_answer"]
+
+
+def test_questions_by_id_prefers_id_over_question_id() -> None:
+    questions = _questions_by_id(
+        [{"id": "legacy", "question_id": "new", "question": "Q", "reference_answer": "R"}]
+    )
+
+    assert list(questions) == ["legacy"]
+
+
+def test_questions_by_id_requires_identifier() -> None:
+    with pytest.raises(KeyError):
+        _questions_by_id([{"question": "Q", "reference_answer": "R"}])
+
+
+def test_optional_fields_are_carried_into_output(tmp_path: Path) -> None:
+    responses = [
+        {"question_id": "q121", "model": "model_alpha", "response": "Option 1", "status": "success"}
+    ]
+    responses_path = tmp_path / "responses.json"
+    responses_path.write_text(json.dumps(responses), encoding="utf-8")
+
+    judge = FakeJudge([evaluation_json()])
+    evaluations = evaluate_file(
+        responses_path,
+        BENCHMARK_FIXTURE,
+        judge,
+        output_path=tmp_path / "evaluations.json",
+    )
+
+    assert evaluations[0]["language"] == "fr"
+    assert evaluations[0]["question_type"] == "multiple_choice"
+    assert evaluations[0]["status"] == "success"
+
+
+def test_missing_reference_answer_returns_clean_error(tmp_path: Path) -> None:
+    questions = [
+        {
+            "id": "q_noref",
+            "question": "Question sans référence",
+            "language": "en",
+            "question_type": "open_ended",
+        }
+    ]
+    responses = [
+        {"question_id": "q_noref", "model": "model_alpha", "response": "Réponse", "status": "success"}
+    ]
+    responses_path = tmp_path / "responses.json"
+    responses_path.write_text(json.dumps(responses), encoding="utf-8")
+
+    judge = FakeJudge([])
+    evaluations = evaluate_file(
+        responses_path,
+        questions,
+        judge,
+        output_path=tmp_path / "evaluations.json",
+    )
+
+    assert judge.calls == 0
+    assert evaluations[0]["status"] == "error"
+    assert "reference_answer" in evaluations[0]["error"]
+    assert evaluations[0]["language"] == "en"
+    assert evaluations[0]["overall_score"] is None
+
+
+def test_evaluate_file_with_bilingual_benchmark(tmp_path: Path) -> None:
+    responses = [
+        {
+            "question_id": "q001",
+            "model": "model_alpha",
+            "response": "RAM is volatile, storage is persistent.",
+            "status": "success",
+        },
+        {
+            "question_id": "q121",
+            "model": "model_alpha",
+            "response": "Option 1",
+            "status": "success",
+        },
+    ]
+    responses_path = tmp_path / "responses.json"
+    responses_path.write_text(json.dumps(responses), encoding="utf-8")
+    output_path = tmp_path / "evaluations.json"
+
+    judge = FakeJudge([evaluation_json(), evaluation_json()])
+    evaluations = evaluate_file(
+        responses_path,
+        BENCHMARK_FIXTURE,
+        judge,
+        output_path=output_path,
+    )
+
+    assert judge.calls == 2
+    assert len(evaluations) == 2
+
+    saved = json.loads(output_path.read_text(encoding="utf-8"))
+    assert len(saved) == 2
+    assert [item["question_id"] for item in saved] == ["q001", "q121"]
+    assert [item["language"] for item in saved] == ["en", "fr"]
+    assert [item["question_type"] for item in saved] == ["open_ended", "multiple_choice"]
+    assert all(item["status"] == "success" for item in saved)
+    assert all(item["overall_score"] == 4.2 for item in saved)

@@ -1,0 +1,56 @@
+{
+  "metadata": {
+    "name": "Bilingual benchmark sample",
+    "version": "1.0",
+    "total_questions": 2
+  },
+  "questions": [
+    {
+      "source": "custom",
+      "source_id": "GK001",
+      "language": "en",
+      "category": "general_knowledge",
+      "difficulty": "easy",
+      "question_type": "open_ended",
+      "question": "What is the difference between RAM and persistent storage in a computer?",
+      "choices": null,
+      "reference_answer": "RAM is volatile memory used to temporarily store data and instructions currently needed by the processor. Persistent storage, such as an SSD or HDD, retains data even when the computer is powered off.",
+      "correct_choice_index": null,
+      "evaluation_criteria": [
+        "Explains that RAM is volatile memory",
+        "Explains that persistent storage retains data without power",
+        "Distinguishes their purposes in a computer"
+      ],
+      "tags": [
+        "computer_science",
+        "hardware",
+        "memory"
+      ],
+      "question_id": "q001"
+    },
+    {
+      "source": "eu_mmlu",
+      "source_id": "FR_FR:test:22",
+      "language": "fr",
+      "category": "high_school_european_history",
+      "difficulty": null,
+      "question_type": "multiple_choice",
+      "question": "Cette question fait référence aux informations suivantes.\n« La substitution de Platon pour un Aristote un peu plus scolaire fut accélérée par le contact avec l'éducation Byzantine. Il y avait déjà un débat, au Conseil de Ferrera (1438) qui réunissait à titre nominatif les églises occidentale et orientale, dans lequel les Byzantins maintenaient la supériorité de Platon sur Aristote. Cosme et Lorenzo de Médicis étaient tous deux obsédés par Platon ; Cosme avait fondé l'Académie Florentine, que Lorenzo continua, qui était en grande partie dévouée à l'étude de Platon… Les humanistes de l'époque étaient trop occupés à s'accaparer les connaissances de l'antiquité afin de pouvoir produire quoi que ce soit qui puisse avoir de la valeur. »\nBertrand Russell, philosophe britannique, Histoire de la philosophie occidentale, 1946\nDe quelle manière ce passage met le mieux en valeur les opinions des philosophes et penseurs du vingtième siècle ?",
+      "choices": [
+        "Face à un nombre sans précédent de changements technologiques et sociaux, le vingtième siècle a embrassé l'innovation comme l'une des meilleures caractéristiques de la vie moderne.",
+        "Submergé par le nombre sans précédent de changements technologiques et sociaux, le vingtième siècle a cherché refuge dans les traditions imperméables du passé.",
+        "Après que la dévastation qu'étaient les Guerres Mondiales eût effacé la possibilité de trouver un sens unifié à la vie, les philosophes s'occupaient en cherchant de petites différences entre les philosophies des penseurs du passé.",
+        "Les nihilistes trouvent typiquement des moyens de douter des affirmations de ceux qui les précédaient."
+      ],
+      "reference_answer": "Face à un nombre sans précédent de changements technologiques et sociaux, le vingtième siècle a embrassé l'innovation comme l'une des meilleures caractéristiques de la vie moderne.",
+      "correct_choice_index": 0,
+      "evaluation_criteria": [
+        "The selected option must match the correct answer."
+      ],
+      "tags": [
+        "high_school_european_history"
+      ],
+      "question_id": "q121"
+    }
+  ]
+}
