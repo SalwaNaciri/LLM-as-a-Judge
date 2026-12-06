@@ -38,7 +38,7 @@ Target layout:
 - `notebooks/` — exploratory and reliability analysis notebooks (Chaimaa, issues to be created).
 - `scripts/` — manual helper scripts such as `try_judge.py` (Salwa).
 - `tests/` — unit tests for models, runner, judge, and reliability (all members).
-- `results/` — runner responses, judge evaluations, and reports (Hiba and Salwa).
+- `results/` — runner responses (Hiba), judge evaluations (Salwa), and analysis reports (Chaimaa).
 
 ## Team and responsibilities
 
@@ -71,7 +71,7 @@ cp .env.example .env
 Copy-Item .env.example .env
 ```
 
-Fill in the API keys in `.env`. Never commit `.env` or real keys.
+Fill in the API keys in `.env`. Set `JUDGE_MODEL` to a LiteLLM model identifier for the judge (distinct from the three candidate models). Never commit `.env` or real keys.
 
 ## Workflow rules
 
@@ -85,7 +85,7 @@ Fill in the API keys in `.env`. Never commit `.env` or real keys.
 
 Detailed progress is tracked in the [GitHub issues](https://github.com/SalwaN23/LLM-as-a-Judge/issues) and the [GitHub Project board](https://github.com/SalwaN23/LLM-as-a-Judge/projects).
 
-### Semaine 1 - Setup & Model  Runner
+### Semaine 1 - Setup & Model Runner
 
 - Goal: repository setup, benchmark dataset, unified LLM client, three candidate models, benchmark runner, and judge scoring foundation.
 - Issues: #4–#10.
