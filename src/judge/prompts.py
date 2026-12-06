@@ -83,6 +83,18 @@ def _options_block(
     return block
 
 
+def _multiple_choice_instruction(has_choices: bool) -> str:
+    """Consigne de conversion des réponses sous forme de lettre, pour les QCM."""
+    if not has_choices:
+        return ""
+    return (
+        "- Cette question est à choix multiple. Si une réponse candidate est une "
+        "lettre (A, B, C, D), associe-la d'abord à l'option correspondante avant "
+        "de la noter. Choisir une option incorrecte est une erreur d'exactitude "
+        "(accuracy).\n"
+    )
+
+
 def build_scoring_prompt(
     question: str,
     reference_answer: str,
@@ -99,14 +111,7 @@ def build_scoring_prompt(
     réponse sous forme de lettre en option avant de la noter.
     """
     is_multiple_choice = bool(choices)
-    multiple_choice_instruction = (
-        "- Cette question est à choix multiple. Si la réponse candidate est une "
-        "lettre (A, B, C, D), associe-la d'abord à l'option correspondante avant "
-        "de la noter. Choisir une option incorrecte est une erreur d'exactitude "
-        "(accuracy).\n"
-        if is_multiple_choice
-        else ""
-    )
+    multiple_choice_instruction = _multiple_choice_instruction(is_multiple_choice)
 
     return (
         "Tu es un juge impartial chargé d'évaluer la réponse d'un modèle à une question.\n"
@@ -171,8 +176,14 @@ def build_pairwise_prompt(
     answer_b: str,
     *,
     language: str | None = None,
+    choices: list[str] | None = None,
+    correct_choice_index: int | None = None,
 ) -> str:
-    """Construit le prompt de comparaison par paires (A meilleure, B meilleure, égalité)."""
+    """Construit le prompt de comparaison par paires (A meilleure, B meilleure, égalité).
+
+    Si choices et correct_choice_index sont fournis, la question est traitée
+    comme un QCM et les options (dont la bonne) sont incluses dans le prompt.
+    """
     return (
         "Tu es un juge impartial chargé de comparer deux réponses à une même question.\n"
         "Tu disposes de la question, d'une réponse de référence et de deux réponses candidates, A et B.\n"
@@ -188,13 +199,15 @@ def build_pairwise_prompt(
         "- Privilégie l'exactitude factuelle : une erreur de fait ou de calcul est un défaut majeur.\n"
         "- Ne suppose pas qu'une réponse sûre d'elle ou bien rédigée est correcte.\n"
         "- Si les deux réponses sont de qualité équivalente, déclare une égalité.\n"
+        f"{_multiple_choice_instruction(bool(choices))}"
         "\n"
         "Langue :\n"
         f"- {_language_instruction(language)}\n"
         "- Les clés JSON restent en anglais.\n"
         "\n"
         "### Question\n"
-        f"{_data_block('question', question)}\n"
+        f"{_data_block('question', question)}"
+        f"{_options_block(choices, correct_choice_index)}\n"
         "\n"
         "### Réponse de référence\n"
         f"{_data_block('reference_answer', reference_answer)}\n"
