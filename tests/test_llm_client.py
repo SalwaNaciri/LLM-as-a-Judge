@@ -1,4 +1,3 @@
-
 """Tests for the unified LLM client."""
 
 from types import SimpleNamespace
