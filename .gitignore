@@ -241,3 +241,6 @@ desktop.ini
 # Benchmark temporary outputs
 *.tmp
 *.bak
+
+# Raw benchmark datasets
+data/raw/
