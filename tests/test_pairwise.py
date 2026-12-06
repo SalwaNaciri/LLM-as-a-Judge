@@ -57,6 +57,7 @@ def test_position_inversion_is_recorded() -> None:
     )
 
     assert len(results) == 6
+    assert all(item["prompt_version"] == "judge-pairwise-v2" for item in results)
     for direct, inverted in zip(results[::2], results[1::2]):
         assert direct["pair"] == inverted["pair"]
         assert direct["reversed"] is False

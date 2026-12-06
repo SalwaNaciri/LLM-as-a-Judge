@@ -166,6 +166,8 @@ def evaluate_answer(
     config: JudgeConfig | None = None,
     language: str | None = None,
     question_type: str | None = None,
+    choices: list[str] | None = None,
+    correct_choice_index: int | None = None,
 ) -> dict[str, Any]:
     """Évalue une réponse candidate et retourne un dictionnaire conforme au contrat.
 
@@ -174,7 +176,14 @@ def evaluate_answer(
     un résultat avec status="error" est retourné (aucune exception n'est levée).
     """
     config = config or JudgeConfig()
-    prompt = build_scoring_prompt(question, reference_answer, candidate_answer)
+    prompt = build_scoring_prompt(
+        question,
+        reference_answer,
+        candidate_answer,
+        language=language,
+        choices=choices,
+        correct_choice_index=correct_choice_index,
+    )
     result = _base_result(
         question_id,
         model,
@@ -298,6 +307,10 @@ def evaluate_file(
         question = questions_map.get(str(question_id))
         language = question.get("language") if question is not None else None
         question_type = question.get("question_type") if question is not None else None
+        choices = question.get("choices") if question is not None else None
+        correct_choice_index = (
+            question.get("correct_choice_index") if question is not None else None
+        )
 
         # Une réponse non exploitable ne doit pas être envoyée au juge.
         if response.get("status") != "success":
@@ -367,6 +380,8 @@ def evaluate_file(
                 config=config,
                 language=language,
                 question_type=question_type,
+                choices=choices,
+                correct_choice_index=correct_choice_index,
             )
         )
 

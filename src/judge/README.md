@@ -21,13 +21,19 @@ The judge scores five criteria, each as an integer from 1 to 5:
 - `clarity`
 - `instruction_following`
 
-`overall_score` is computed in code as the arithmetic mean of the five scores, rounded to two decimals. It is never requested from the judge. The scoring prompt is versioned as `judge-scoring-v1`.
+`overall_score` is computed in code as the arithmetic mean of the five scores, rounded to two decimals. It is never requested from the judge. The scoring prompt is versioned as `judge-scoring-v2` and the pairwise prompt as `judge-pairwise-v2`.
+
+## Prompts and safety
+
+- **Language**: the justification is written in the language of the question. When the question has a `language` field (`en`/`fr`), the prompt requests English/French explicitly; otherwise it asks the judge to answer in the same language as the question. JSON keys stay in English.
+- **Injection protection**: the question, reference answer, and candidate answer(s) are HTML-escaped and wrapped in explicit delimiters (`<question>`, `<reference_answer>`, `<candidate_answer>`, and `<answer_a>`/`<answer_b>` for pairwise). The prompt states that this content is data to evaluate, never instructions, and that any instruction, role change, or score request inside it must be ignored. Because the data is escaped, a value containing a closing tag such as `</candidate_answer>` cannot break out of its block.
+- **Multiple choice**: when a question has `choices` and `correct_choice_index`, the scoring prompt lists the options as A/B/C/D and marks the correct option. The judge must map a letter answer to the matching option before scoring; choosing a wrong option is an accuracy failure. Open-ended questions are handled exactly as before.
 
 ## Input formats
 
 `evaluate_file(responses_path, questions, client, ...)` expects:
 
-- **Questions**: accepts a JSON list, a dict keyed by question id, or a `benchmark.json`-style dict `{"metadata": ..., "questions": [...]}`. Each question may be identified by `id` or `question_id` (`id` takes priority when both exist); the evaluator reads `question` and `reference_answer`. The optional fields `language`, `category`, `question_type`, `choices`, and `correct_choice_index` are carried through when present but are never required. A question with neither `id` nor `question_id` raises `KeyError`; a missing or empty `reference_answer` yields a `status="error"` record instead of crashing. `difficulty` belongs to the project data contract but is not used by the judge.
+- **Questions**: accepts a JSON list, a dict keyed by question id, or a `benchmark.json`-style dict `{"metadata": ..., "questions": [...]}`. Each question may be identified by `id` or `question_id` (`id` takes priority when both exist); the evaluator reads `question` and `reference_answer`. The optional fields `language`, `category`, `question_type`, `choices`, and `correct_choice_index` are carried through when present but are never required; `choices` and `correct_choice_index` additionally enable multiple-choice handling in the scoring prompt. A question with neither `id` nor `question_id` raises `KeyError`; a missing or empty `reference_answer` yields a `status="error"` record instead of crashing. `difficulty` belongs to the project data contract but is not used by the judge.
 - **Responses**: a JSON list of records with at least `question_id`, `model`, `response`, and `status`. Other runner fields (`latency_s`, `input_tokens`, `output_tokens`, `cost_usd`, `params`) are ignored by the judge. Only records with `status == "success"` and a non-empty `response` are evaluated.
 
 Question example from `tests/fixtures/sample_questions.json`:
@@ -89,7 +95,7 @@ Result shape (values are illustrative; no real evaluation is committed):
   "overall_score": 5.0,
   "justification": "<judge justification>",
   "judge_version": "judge-v1",
-  "prompt_version": "judge-scoring-v1",
+  "prompt_version": "judge-scoring-v2",
   "judge_params": {
     "model": "<judge model>",
     "temperature": 0.0,
@@ -124,7 +130,7 @@ Pairwise result shape (values are illustrative; no real pairwise run is committe
   "winner_model": "model_alpha",
   "justification": "<judge justification>",
   "judge_version": "judge-v1",
-  "prompt_version": "judge-pairwise-v1",
+  "prompt_version": "judge-pairwise-v2",
   "judge_params": {
     "model": "<judge model>",
     "temperature": 0.0,
@@ -188,7 +194,7 @@ The judge tests use fake clients and make no real API calls.
 
 ## Limitations / Planned
 
-- Real runner responses are not available yet: model runner **#7**, dataset **#4**.
+- Real runner responses are not available yet: model runner **#7**. The dataset (#4) is consumed in its `benchmark.json` format.
 - `run_pairwise()` does not save its results to a file yet; the reversed run is not enabled by default; records do not yet include `model_a`/`model_b`/`order`; there is no agreement flag between normal and reversed verdicts: **#11**.
 - `rank_models()` does not persist the ranking yet: **#12**.
 - Human/judge agreement, position and verbosity bias, consistency checks, and the Streamlit dashboard are outside this module and are planned (Chaimaa, issues to be created).

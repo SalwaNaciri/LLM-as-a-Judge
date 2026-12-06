@@ -53,6 +53,7 @@ def compare_pair(
     *,
     question_id: Any,
     config: JudgeConfig | None = None,
+    language: str | None = None,
 ) -> dict[str, Any]:
     """Compare deux réponses avec un ordre imposé.
 
@@ -64,7 +65,9 @@ def compare_pair(
         raise ValueError("les deux modèles comparés doivent être différents")
 
     config = config or JudgeConfig()
-    prompt = build_pairwise_prompt(question, reference_answer, answer_a, answer_b)
+    prompt = build_pairwise_prompt(
+        question, reference_answer, answer_a, answer_b, language=language
+    )
 
     result: dict[str, Any] = {
         "question_id": question_id,
@@ -152,6 +155,7 @@ def run_pairwise(
     config: JudgeConfig | None = None,
     seed: int = 42,
     include_reversed: bool = False,
+    language: str | None = None,
 ) -> list[dict[str, Any]]:
     """Exécute les comparaisons de toutes les paires de modèles.
 
@@ -183,6 +187,7 @@ def run_pairwise(
             client,
             question_id=question_id,
             config=config,
+            language=language,
         )
         result["pair"] = [model_1, model_2]
         result["reversed"] = reversed_order

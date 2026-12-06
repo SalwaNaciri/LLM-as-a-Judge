@@ -41,10 +41,12 @@ class FakeJudge(JudgeClient):
         self.outputs = list(outputs)
         self.calls = 0
         self.received_params = []
+        self.prompts = []
 
     def complete(self, prompt, **params):
         self.calls += 1
         self.received_params.append(params)
+        self.prompts.append(prompt)
         if not self.outputs:
             raise AssertionError("appel au juge inattendu")
         output = self.outputs.pop(0)
@@ -62,7 +64,7 @@ def test_valid_json_returns_success() -> None:
     assert result["attempts"] == 1
     assert result["question_id"] == "q001"
     assert result["model"] == "m"
-    assert result["prompt_version"] == "judge-scoring-v1"
+    assert result["prompt_version"] == "judge-scoring-v2"
     assert result["judge_version"] == "judge-v1"
     assert result["error"] is None
     assert judge.calls == 1
@@ -280,3 +282,9 @@ def test_evaluate_file_with_bilingual_benchmark(tmp_path: Path) -> None:
     assert [item["question_type"] for item in saved] == ["open_ended", "multiple_choice"]
     assert all(item["status"] == "success" for item in saved)
     assert all(item["overall_score"] == 4.2 for item in saved)
+
+    # The prompts built from the fixture reflect language and multiple-choice data.
+    assert "Rédige la justification en anglais." in judge.prompts[0]
+    assert "Rédige la justification en français." in judge.prompts[1]
+    assert "### Options" not in judge.prompts[0]
+    assert "Option correcte : A." in judge.prompts[1]
