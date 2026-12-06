@@ -251,3 +251,5 @@ data/processed/
 
 # Local sample data
 data/sample/*.jsonl
+
+!data/sample/benchmark_dataset.jsonl
