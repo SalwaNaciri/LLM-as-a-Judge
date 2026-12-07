@@ -3,7 +3,6 @@ from pathlib import Path
 
 from datasets import load_from_disk
 
-
 CUSTOM_PATH = Path("data/sample/benchmark_dataset.jsonl")
 RAW_PATH = Path("data/raw/eu_mmlu")
 OUTPUT_PATH = Path("data/benchmark/benchmark.json")
