@@ -1,0 +1,16 @@
+[
+  {
+    "id": "q001",
+    "category": "Knowledge",
+    "question": "Quelle est la capitale de l'Australie ?",
+    "reference_answer": "La capitale de l'Australie est Canberra. Elle a été choisie comme compromis entre Sydney et Melbourne et accueille le Parlement australien depuis 1927.",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q002",
+    "category": "Mathematics",
+    "question": "Résoudre l'équation 2x + 5 = 17.",
+    "reference_answer": "On soustrait 5 des deux côtés : 2x = 12, puis on divise par 2 : x = 6. Vérification : 2 × 6 + 5 = 17.",
+    "difficulty": "easy"
+  }
+]
