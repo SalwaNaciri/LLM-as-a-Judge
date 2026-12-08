@@ -8,7 +8,7 @@ The judge module implements the LLM-as-a-Judge evaluation layer. It scores candi
 | --- | --- |
 | `prompts.py` | `build_scoring_prompt()`, `build_pairwise_prompt()`, and the prompt version constants (`JUDGE_PROMPT_VERSION`, `PAIRWISE_PROMPT_VERSION`). |
 | `evaluator.py` | `JudgeClient` interface, `JudgeConfig`, `parse_judge_output()`, `evaluate_answer()`, `evaluate_file()`. |
-| `pairwise.py` | `compare_pair()`, `run_pairwise()`, `parse_pairwise_output()`, `rank_models()`. |
+| `pairwise.py` | `compare_pair()`, `run_pairwise()`, `parse_pairwise_output()`, `rank_models()`, `save_ranking()`. |
 | `client.py` | `LiteLLMJudgeClient`, a LiteLLM-backed implementation of `JudgeClient` (lazy LiteLLM import, token usage tracking). |
 
 ## Evaluation rubric
@@ -157,7 +157,16 @@ Pairwise result shape (values are illustrative; no real pairwise run is committe
 
 ### Ranking
 
-`rank_models()` returns one row per model with `model`, `wins`, `losses`, `ties`, `comparisons`, `points` (1 per win, 0.5 per tie), and `rank`. Failed comparisons are ignored.
+`rank_models()` returns one row per model with `model`, `wins`, `losses`, `ties`, `inconsistent_comparisons`, `comparisons`, `points` (1 per win, 0.5 per tie), and `rank`. Failed comparisons are ignored. The ordering is deterministic: wins (desc), then losses (asc), then ties (desc), then model name.
+
+**Anti double-counting.** With reversed runs enabled, each pair is judged twice (normal and reversed order). Ranking fuses both runs into a single outcome per `(question_id, model pair)`:
+
+- both runs succeed and pick the same winning model (or both a tie) → counted once;
+- both succeed but disagree (position bias) → counted once as a tie and `inconsistent_comparisons` is incremented for both models;
+- only one run succeeds → that verdict is used (a `single_run` outcome);
+- no run succeeds → the pair is ignored.
+
+`save_ranking(pairwise_path)` reads a pairwise results file and writes the ranking to `results/rankings/ranking_<stem>.json` plus a CSV with the same rows next to it. The JSON is `{"ranking": [...], "head_to_head": [...]}`, where `head_to_head` gives per-pair `model_a_wins`, `model_b_wins`, `ties`, `inconsistent`, and `comparisons`.
 
 ## JSON validation and retry
 
@@ -206,6 +215,5 @@ The judge tests use fake clients and make no real API calls.
 ## Limitations / Planned
 
 - Real runner responses are not available yet: model runner **#7**. The dataset (#4) is consumed in its `benchmark.json` format.
-- `rank_models()` does not persist the ranking yet: **#12**.
 - Human/judge agreement, position and verbosity bias, consistency checks, and the Streamlit dashboard are outside this module and are planned (Chaimaa, issues to be created).
 - The committed sample responses are synthetic (`"provider": "fictif"`), not produced by the model runner.
