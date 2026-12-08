@@ -7,9 +7,11 @@ bias. Pour chaque comparaison, on enregistre la position réelle de chaque
 modèle afin de pouvoir interpréter le résultat sans ambiguïté.
 """
 
+import json
 import random
 from collections.abc import Sequence
 from itertools import combinations
+from pathlib import Path
 from typing import Any
 
 from .evaluator import (
@@ -17,6 +19,7 @@ from .evaluator import (
     JudgeConfig,
     JudgeResponseError,
     _extract_json_object,
+    _questions_by_id,
 )
 from .prompts import PAIRWISE_PROMPT_VERSION, build_pairwise_prompt
 
@@ -54,6 +57,9 @@ def compare_pair(
     question_id: Any,
     config: JudgeConfig | None = None,
     language: str | None = None,
+    question_type: str | None = None,
+    choices: list[str] | None = None,
+    correct_choice_index: int | None = None,
 ) -> dict[str, Any]:
     """Compare deux réponses avec un ordre imposé.
 
@@ -66,16 +72,30 @@ def compare_pair(
 
     config = config or JudgeConfig()
     prompt = build_pairwise_prompt(
-        question, reference_answer, answer_a, answer_b, language=language
+        question,
+        reference_answer,
+        answer_a,
+        answer_b,
+        language=language,
+        choices=choices,
+        correct_choice_index=correct_choice_index,
     )
 
     result: dict[str, Any] = {
         "question_id": question_id,
         "models": [model_a, model_b],
+        "model_a": model_a,
+        "model_b": model_b,
+        "order": [model_a, model_b],
         "positions": {model_a: "A", model_b: "B"},
         "winner_position": None,
         "winner_model": None,
+        "winner": None,
+        "reversed": False,
+        "agrees": None,
         "justification": None,
+        "language": language,
+        "question_type": question_type,
         "judge_version": config.judge_version,
         "prompt_version": PAIRWISE_PROMPT_VERSION,
         "judge_params": config.as_dict(),
@@ -108,6 +128,7 @@ def compare_pair(
             result["winner_model"] = model_a
         elif parsed["winner"] == "B":
             result["winner_model"] = model_b
+        result["winner"] = result["winner_model"] or "tie"
         result["status"] = "success"
         result["error"] = None
         return result
@@ -144,25 +165,91 @@ def _pair_orders(
     return schedule
 
 
+def _apply_agreement(comparisons: list[dict[str, Any]]) -> None:
+    """Ajoute le drapeau `agrees` en comparant les verdicts normal et inversé.
+
+    Pour chaque paire de modèles, si les deux exécutions (ordre normal et ordre
+    inversé) ont réussi, `agrees` vaut True lorsque les deux verdicts désignent
+    le même modèle gagnant ou sont tous deux une égalité. Sinon il vaut False.
+    Si l'une des deux exécutions manque ou échoue, `agrees` reste None.
+    """
+    grouped: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
+    for result in comparisons:
+        key = tuple(sorted(result["pair"]))
+        slot = "reversed" if result.get("reversed") else "normal"
+        grouped.setdefault(key, {})[slot] = result
+
+    for runs in grouped.values():
+        normal = runs.get("normal")
+        inverted = runs.get("reversed")
+        agrees: bool | None = None
+        if (
+            normal is not None
+            and inverted is not None
+            and normal["status"] == "success"
+            and inverted["status"] == "success"
+        ):
+            agrees = normal.get("winner") == inverted.get("winner")
+        for run in runs.values():
+            run["agrees"] = agrees
+
+
 def run_pairwise(
-    question: str,
-    reference_answer: str,
-    answers: dict[str, str],
-    models: Sequence[str],
-    client: JudgeClient,
+    question: str | None = None,
+    reference_answer: str | None = None,
+    answers: dict[str, str] | None = None,
+    models: Sequence[str] | None = None,
+    client: JudgeClient | None = None,
     *,
     question_id: Any,
     config: JudgeConfig | None = None,
     seed: int = 42,
-    include_reversed: bool = False,
+    include_reversed: bool = True,
     language: str | None = None,
+    question_type: str | None = None,
+    choices: list[str] | None = None,
+    correct_choice_index: int | None = None,
+    questions: Any | None = None,
+    output_path: str | Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Exécute les comparaisons de toutes les paires de modèles.
+    """Exécute les comparaisons de toutes les paires de modèles et les sauvegarde.
 
-    answers associe chaque nom de modèle à sa réponse. Le champ `reversed`
-    de chaque résultat indique s'il s'agit de la version à l'ordre inversé
-    (utile pour mesurer le position bias).
+    answers associe chaque nom de modèle à sa réponse. L'ordre est inversé par
+    défaut (include_reversed=True) afin de mesurer le position bias : chaque
+    paire produit alors deux enregistrements, l'un normal et l'autre inversé.
+
+    La question peut être fournie directement (`question` + `reference_answer`)
+    ou via `questions`, qui accepte les mêmes formats que `evaluate_file` (liste,
+    dict indexé par id, dict {"metadata": ..., "questions": [...]} ou chemin de
+    fichier JSON). Dans ce cas, la question est retrouvée via `question_id`, et
+    `language`, `question_type`, `choices` et `correct_choice_index` en sont
+    extraits. Les résultats sont écrits dans `output_path` (par défaut
+    results/pairwise/pairwise_<stem>.json) et aussi retournés.
     """
+    if answers is None or models is None or client is None:
+        raise ValueError("answers, models et client sont requis")
+
+    if questions is not None:
+        records = _questions_by_id(questions)
+        record = records.get(str(question_id))
+        if record is None:
+            raise ValueError(f"question introuvable pour question_id={question_id!r}")
+        question = record.get("question")
+        reference_answer = record.get("reference_answer")
+        if record.get("language") is not None:
+            language = record["language"]
+        if record.get("question_type") is not None:
+            question_type = record["question_type"]
+        if record.get("choices") is not None:
+            choices = record["choices"]
+        if record.get("correct_choice_index") is not None:
+            correct_choice_index = record["correct_choice_index"]
+
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError("question est requise (chaîne ou via questions=...)")
+    if not isinstance(reference_answer, str) or not reference_answer.strip():
+        raise ValueError("reference_answer est requise (chaîne ou via questions=...)")
+
     config = config or JudgeConfig()
 
     missing = [
@@ -188,10 +275,26 @@ def run_pairwise(
             question_id=question_id,
             config=config,
             language=language,
+            question_type=question_type,
+            choices=choices,
+            correct_choice_index=correct_choice_index,
         )
         result["pair"] = [model_1, model_2]
         result["reversed"] = reversed_order
         comparisons.append(result)
+
+    _apply_agreement(comparisons)
+
+    if output_path is None:
+        if isinstance(questions, (str, Path)):
+            stem = Path(questions).stem
+        else:
+            stem = str(question_id)
+        output_path = Path("results/pairwise") / f"pairwise_{stem}.json"
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as handle:
+        json.dump(comparisons, handle, ensure_ascii=False, indent=2)
 
     return comparisons
 

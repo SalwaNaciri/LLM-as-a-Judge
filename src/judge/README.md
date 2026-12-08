@@ -115,7 +115,11 @@ Skipped or failed responses keep the same shape with `status="skipped"` or `stat
 
 `run_pairwise()` returns one record per comparison. Each record contains:
 
-`question_id`, `models`, `positions`, `pair`, `reversed`, `winner_position`, `winner_model`, `justification`, `judge_version`, `prompt_version`, `judge_params`, `status`, `attempts`, `error`.
+`question_id`, `models`, `model_a`, `model_b`, `order`, `positions`, `pair`, `reversed`, `winner_position`, `winner_model`, `winner`, `agrees`, `justification`, `language`, `question_type`, `judge_version`, `prompt_version`, `judge_params`, `status`, `attempts`, `error`.
+
+By default the order is reversed (`include_reversed=True`), so each pair produces two records: the normal order and the reversed one. The `order` field lists the models as shown to the judge (`[model_a, model_b]`) and `winner` is the winning model name or `"tie"`. For a pair whose two orders both succeeded, `agrees` is `True` when both orders pick the same winner (or both a tie) and `False` when the verdict flips; if either order is missing or failed, `agrees` is `null`. This is the basis for the position-bias measurement.
+
+`run_pairwise()` always saves its records to `output_path` (default: `results/pairwise/pairwise_<questions stem>.json`). When `questions=` is given, it accepts the same formats as `evaluate_file()` and fills `question`, `reference_answer`, `language`, `question_type`, `choices`, and `correct_choice_index` from the matching `question_id`.
 
 Pairwise result shape (values are illustrative; no real pairwise run is committed):
 
@@ -123,12 +127,19 @@ Pairwise result shape (values are illustrative; no real pairwise run is committe
 {
   "question_id": "q001",
   "models": ["model_alpha", "model_beta"],
+  "model_a": "model_alpha",
+  "model_b": "model_beta",
+  "order": ["model_alpha", "model_beta"],
   "positions": {"model_alpha": "A", "model_beta": "B"},
   "pair": ["model_alpha", "model_beta"],
   "reversed": false,
   "winner_position": "A",
   "winner_model": "model_alpha",
+  "winner": "model_alpha",
+  "agrees": true,
   "justification": "<judge justification>",
+  "language": "en",
+  "question_type": "open_ended",
   "judge_version": "judge-v1",
   "prompt_version": "judge-pairwise-v2",
   "judge_params": {
@@ -195,7 +206,6 @@ The judge tests use fake clients and make no real API calls.
 ## Limitations / Planned
 
 - Real runner responses are not available yet: model runner **#7**. The dataset (#4) is consumed in its `benchmark.json` format.
-- `run_pairwise()` does not save its results to a file yet; the reversed run is not enabled by default; records do not yet include `model_a`/`model_b`/`order`; there is no agreement flag between normal and reversed verdicts: **#11**.
 - `rank_models()` does not persist the ranking yet: **#12**.
 - Human/judge agreement, position and verbosity bias, consistency checks, and the Streamlit dashboard are outside this module and are planned (Chaimaa, issues to be created).
 - The committed sample responses are synthetic (`"provider": "fictif"`), not produced by the model runner.

@@ -113,3 +113,31 @@ def test_scoring_prompt_open_ended_has_no_options() -> None:
     assert "### Options" not in prompt
     assert "Option correcte" not in prompt
     assert "choix multiple" not in prompt
+
+
+def test_pairwise_prompt_multiple_choice_options_and_mapping() -> None:
+    prompt = build_pairwise_prompt(
+        "Which wavelength?",
+        "600 nm",
+        "B",
+        "C",
+        language="en",
+        choices=["500 nm", "550 nm", "600 nm", "650 nm"],
+        correct_choice_index=2,
+    )
+
+    assert "A. 500 nm" in prompt
+    assert "B. 550 nm" in prompt
+    assert "C. 600 nm" in prompt
+    assert "D. 650 nm" in prompt
+    assert "Option correcte : C." in prompt
+    assert "choix multiple" in prompt
+    assert "lettre (A, B, C, D)" in prompt
+
+
+def test_pairwise_prompt_open_ended_has_no_options() -> None:
+    prompt = build_pairwise_prompt("Q?", "REF", "A", "B")
+
+    assert "### Options" not in prompt
+    assert "Option correcte" not in prompt
+    assert "choix multiple" not in prompt
