@@ -20,6 +20,7 @@ from .evaluator import (
     JudgeResponseError,
     _extract_json_object,
     _questions_by_id,
+    normalize_response_record,
 )
 from .prompts import PAIRWISE_PROMPT_VERSION, build_pairwise_prompt
 
@@ -194,10 +195,40 @@ def _apply_agreement(comparisons: list[dict[str, Any]]) -> None:
             run["agrees"] = agrees
 
 
+def _answers_from_input(answers: Any, question_id: Any) -> dict[str, str]:
+    """Construit le dictionnaire modèle -> texte, quel que soit le format reçu.
+
+    `answers` peut être un dict {modèle: texte} (contrat historique) ou une
+    séquence d'enregistrements de réponse du runner. Dans ce dernier cas, chaque
+    enregistrement est normalisé via `normalize_response_record` (mêmes formats
+    que `evaluate_file`) et seules les réponses réussies, non vides et de la
+    question demandée sont conservées.
+    """
+    if isinstance(answers, dict):
+        return dict(answers)
+
+    result: dict[str, str] = {}
+    for raw in answers:
+        record = normalize_response_record(raw)
+        if record["question_id"] is None:
+            continue
+        if question_id is not None and str(record["question_id"]) != str(question_id):
+            continue
+        text = record["response"]
+        if (
+            record["status"] != "success"
+            or not isinstance(text, str)
+            or not text.strip()
+        ):
+            continue
+        result[record["model"]] = text
+    return result
+
+
 def run_pairwise(
     question: str | None = None,
     reference_answer: str | None = None,
-    answers: dict[str, str] | None = None,
+    answers: dict[str, str] | Sequence[dict[str, Any]] | None = None,
     models: Sequence[str] | None = None,
     client: JudgeClient | None = None,
     *,
@@ -214,9 +245,13 @@ def run_pairwise(
 ) -> list[dict[str, Any]]:
     """Exécute les comparaisons de toutes les paires de modèles et les sauvegarde.
 
-    answers associe chaque nom de modèle à sa réponse. L'ordre est inversé par
-    défaut (include_reversed=True) afin de mesurer le position bias : chaque
-    paire produit alors deux enregistrements, l'un normal et l'autre inversé.
+    answers associe chaque nom de modèle à sa réponse (dict {modèle: texte}),
+    ou bien est une séquence d'enregistrements de réponse du runner, acceptés
+    avec les mêmes noms de champs que `evaluate_file` (`response`/`content`,
+    `status` facultatif, ...). Dans ce second cas, `models` peut être omis : il
+    est déduit des réponses réussies. L'ordre est inversé par défaut
+    (include_reversed=True) afin de mesurer le position bias : chaque paire
+    produit alors deux enregistrements, l'un normal et l'autre inversé.
 
     La question peut être fournie directement (`question` + `reference_answer`)
     ou via `questions`, qui accepte les mêmes formats que `evaluate_file` (liste,
@@ -226,8 +261,16 @@ def run_pairwise(
     extraits. Les résultats sont écrits dans `output_path` (par défaut
     results/pairwise/pairwise_<stem>.json) et aussi retournés.
     """
-    if answers is None or models is None or client is None:
-        raise ValueError("answers, models et client sont requis")
+    if answers is None or client is None:
+        raise ValueError("answers et client sont requis")
+
+    answer_map = _answers_from_input(answers, question_id)
+
+    if models is None:
+        models = list(answer_map)
+
+    if not models:
+        raise ValueError("models est requis (liste des modèles à comparer)")
 
     if questions is not None:
         records = _questions_by_id(questions)
@@ -255,7 +298,9 @@ def run_pairwise(
     missing = [
         model
         for model in models
-        if model not in answers or not isinstance(answers[model], str) or not answers[model].strip()
+        if model not in answer_map
+        or not isinstance(answer_map[model], str)
+        or not answer_map[model].strip()
     ]
     if missing:
         raise ValueError(f"réponses manquantes ou vides pour : {', '.join(missing)}")
@@ -268,9 +313,9 @@ def run_pairwise(
             question,
             reference_answer,
             first,
-            answers[first],
+            answer_map[first],
             second,
-            answers[second],
+            answer_map[second],
             client,
             question_id=question_id,
             config=config,

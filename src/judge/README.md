@@ -69,6 +69,21 @@ Response example from `results/responses/sample_responses.json`:
 }
 ```
 
+## Runner input formats
+
+`evaluate_file()` and `run_pairwise()` both accept the runner responses in two shapes, normalized by `normalize_response_record()` so the rest of the judge sees a single contract:
+
+| Meaning | Project contract | Runner `LLMResponse` |
+| --- | --- | --- |
+| Answer text | `response` | `content` |
+| Latency | `latency_s` | `latency_seconds` |
+| Input tokens | `input_tokens` | `prompt_tokens` |
+| Output tokens | `output_tokens` | `completion_tokens` |
+
+- **Status**: `status` is optional. When it is missing, the record is treated as `success` if the answer text is non-empty and there is no `error` field; otherwise it is treated as `error`.
+- **Question id**: `question_id` is still required. A record without it yields a clean `status="error"` evaluation (message `question_id manquant...`) instead of crashing.
+- **`run_pairwise()`**: accepts either the historical `{model: answer_text}` mapping or a sequence of these response records (then `models` can be omitted and is derived from the successful records). In both cases the same normalization and status/emptiness rules apply.
+
 ## Output formats
 
 ### Evaluations

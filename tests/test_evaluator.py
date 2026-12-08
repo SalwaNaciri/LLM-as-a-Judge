@@ -11,6 +11,7 @@ from src.judge.evaluator import (
     _questions_by_id,
     evaluate_answer,
     evaluate_file,
+    normalize_response_record,
     parse_judge_output,
 )
 
@@ -288,3 +289,106 @@ def test_evaluate_file_with_bilingual_benchmark(tmp_path: Path) -> None:
     assert "Rédige la justification en français." in judge.prompts[1]
     assert "### Options" not in judge.prompts[0]
     assert "Option correcte : A." in judge.prompts[1]
+
+
+def test_normalize_response_record_maps_llmresponse_fields() -> None:
+    normalized = normalize_response_record(
+        {
+            "question_id": "q001",
+            "model": "model_alpha",
+            "content": "RAM is volatile.",
+            "latency_seconds": 1.5,
+            "prompt_tokens": 3,
+            "completion_tokens": 4,
+            "cost_usd": 0.1,
+        }
+    )
+
+    assert normalized["response"] == "RAM is volatile."
+    assert normalized["latency_s"] == 1.5
+    assert normalized["input_tokens"] == 3
+    assert normalized["output_tokens"] == 4
+    assert normalized["status"] == "success"
+
+
+def test_runner_contract_format_is_still_evaluated(tmp_path: Path) -> None:
+    responses = [
+        {
+            "question_id": "q001",
+            "model": "model_alpha",
+            "response": "RAM is volatile.",
+            "latency_s": 1.2,
+            "input_tokens": 12,
+            "output_tokens": 24,
+            "cost_usd": 0.0001,
+            "status": "success",
+        }
+    ]
+    responses_path = tmp_path / "responses.json"
+    responses_path.write_text(json.dumps(responses), encoding="utf-8")
+
+    judge = FakeJudge([evaluation_json()])
+    evaluations = evaluate_file(
+        responses_path,
+        FIXTURES / "sample_questions.json",
+        judge,
+        output_path=tmp_path / "evaluations.json",
+    )
+
+    assert judge.calls == 1
+    assert evaluations[0]["status"] == "success"
+    assert evaluations[0]["question_id"] == "q001"
+
+
+def test_llmresponse_style_record_is_evaluated(tmp_path: Path) -> None:
+    responses = [
+        {
+            "question_id": "q001",
+            "model": "model_alpha",
+            "content": "RAM is volatile.",
+            "latency_seconds": 1.2,
+            "prompt_tokens": 12,
+            "completion_tokens": 24,
+            "cost_usd": 0.0001,
+        }
+    ]
+    responses_path = tmp_path / "responses.json"
+    responses_path.write_text(json.dumps(responses), encoding="utf-8")
+
+    judge = FakeJudge([evaluation_json()])
+    evaluations = evaluate_file(
+        responses_path,
+        FIXTURES / "sample_questions.json",
+        judge,
+        output_path=tmp_path / "evaluations.json",
+    )
+
+    assert judge.calls == 1
+    assert evaluations[0]["status"] == "success"
+    assert evaluations[0]["question_id"] == "q001"
+
+
+def test_missing_status_empty_content_skipped_and_missing_id_is_error(
+    tmp_path: Path,
+) -> None:
+    responses = [
+        {"question_id": "q001", "model": "empty_model", "content": "   "},
+        {"model": "no_id_model", "response": "RAM is volatile."},
+    ]
+    responses_path = tmp_path / "responses.json"
+    responses_path.write_text(json.dumps(responses), encoding="utf-8")
+
+    judge = FakeJudge([])
+    evaluations = evaluate_file(
+        responses_path,
+        FIXTURES / "sample_questions.json",
+        judge,
+        output_path=tmp_path / "evaluations.json",
+    )
+
+    assert judge.calls == 0
+    assert [item["status"] for item in evaluations] == ["skipped", "error"]
+    assert "status" in evaluations[0]["error"]
+    assert "question_id" in evaluations[1]["error"]
+    assert evaluations[1]["attempts"] == 0
+    assert all(item["overall_score"] is None for item in evaluations)

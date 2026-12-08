@@ -278,6 +278,59 @@ def _questions_by_id(questions: Any) -> dict[str, dict[str, Any]]:
     return records
 
 
+def normalize_response_record(record: dict[str, Any]) -> dict[str, Any]:
+    """Normalise un enregistrement de réponse du runner vers le contrat du juge.
+
+    Le contrat historique utilise `response`, `latency_s`, `input_tokens`,
+    `output_tokens` et `status`. Les réponses construites par le runner via
+    `LLMResponse` utilisent `content`, `latency_seconds`, `prompt_tokens` et
+    `completion_tokens`, sans `status`. Les deux formats sont acceptés :
+
+    - texte : `response`, sinon `content` ;
+    - latence : `latency_s`, sinon `latency_seconds` ;
+    - tokens : `input_tokens`/`output_tokens`, sinon
+      `prompt_tokens`/`completion_tokens` ;
+    - `status` absent : `success` si le texte est non vide et qu'aucune erreur
+      n'est renseignée, sinon `error`.
+
+    `question_id` n'est pas inventé : s'il manque, il reste `None` et
+    l'appelant produit un résultat d'erreur explicite.
+    """
+    answer = record.get("response")
+    if answer is None:
+        answer = record.get("content")
+
+    status = record.get("status")
+    if status is None:
+        has_answer = isinstance(answer, str) and bool(answer.strip())
+        has_error = record.get("error") is not None
+        status = "success" if has_answer and not has_error else "error"
+
+    latency = record.get("latency_s")
+    if latency is None:
+        latency = record.get("latency_seconds")
+
+    input_tokens = record.get("input_tokens")
+    if input_tokens is None:
+        input_tokens = record.get("prompt_tokens")
+
+    output_tokens = record.get("output_tokens")
+    if output_tokens is None:
+        output_tokens = record.get("completion_tokens")
+
+    return {
+        "question_id": record.get("question_id"),
+        "model": record.get("model", "unknown"),
+        "response": answer,
+        "status": status,
+        "latency_s": latency,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "cost_usd": record.get("cost_usd"),
+        "error": record.get("error"),
+    }
+
+
 def evaluate_file(
     responses_path: str | Path,
     questions: Any,
@@ -301,10 +354,13 @@ def evaluate_file(
     questions_map = _questions_by_id(questions)
     evaluations: list[dict[str, Any]] = []
 
-    for response in responses:
-        question_id = response.get("question_id")
-        model = response.get("model", "unknown")
-        question = questions_map.get(str(question_id))
+    for raw_response in responses:
+        response = normalize_response_record(raw_response)
+        question_id = response["question_id"]
+        model = response["model"]
+        question = (
+            questions_map.get(str(question_id)) if question_id is not None else None
+        )
         language = question.get("language") if question is not None else None
         question_type = question.get("question_type") if question is not None else None
         choices = question.get("choices") if question is not None else None
@@ -312,8 +368,17 @@ def evaluate_file(
             question.get("correct_choice_index") if question is not None else None
         )
 
+        # Un identifiant manquant donne une erreur explicite, sans planter.
+        if question_id is None:
+            missing_id = _base_result(None, model, config)
+            missing_id["error"] = (
+                "question_id manquant dans l'enregistrement de réponse"
+            )
+            evaluations.append(missing_id)
+            continue
+
         # Une réponse non exploitable ne doit pas être envoyée au juge.
-        if response.get("status") != "success":
+        if response["status"] != "success":
             skipped = _base_result(
                 question_id,
                 model,
@@ -322,11 +387,11 @@ def evaluate_file(
                 question_type=question_type,
             )
             skipped["status"] = "skipped"
-            skipped["error"] = f"réponse ignorée : status={response.get('status')!r}"
+            skipped["error"] = f"réponse ignorée : status={response['status']!r}"
             evaluations.append(skipped)
             continue
 
-        candidate_answer = response.get("response")
+        candidate_answer = response["response"]
         if not isinstance(candidate_answer, str) or not candidate_answer.strip():
             skipped = _base_result(
                 question_id,
@@ -406,5 +471,6 @@ __all__ = [
     "JudgeResponseError",
     "evaluate_answer",
     "evaluate_file",
+    "normalize_response_record",
     "parse_judge_output",
 ]

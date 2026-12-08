@@ -385,6 +385,52 @@ def test_pairwise_accepts_benchmark_questions_and_multiple_choice(tmp_path: Path
     assert all("Option correcte : A." in prompt for prompt in judge.prompts)
 
 
+def test_run_pairwise_accepts_runner_llmresponse_records(tmp_path: Path) -> None:
+    judge = ContentJudge()
+    records = [
+        {
+            "question_id": "q001",
+            "model": "model_alpha",
+            "content": f"{CHAMPION} réponse alpha",
+            "latency_seconds": 1.0,
+            "prompt_tokens": 10,
+            "completion_tokens": 20,
+        },
+        {
+            "question_id": "q001",
+            "model": "model_beta",
+            "content": "réponse beta",
+            "latency_seconds": 1.0,
+            "prompt_tokens": 10,
+            "completion_tokens": 20,
+        },
+        {
+            "question_id": "q001",
+            "model": "model_gamma",
+            "response": "réponse gamma",
+            "status": "timeout",
+        },
+    ]
+
+    results = run_pairwise(
+        "Question ?",
+        "Référence",
+        answers=records,
+        client=judge,
+        question_id="q001",
+        output_path=tmp_path / "pairwise.json",
+    )
+
+    # models is derived from the successful records only; model_gamma (timeout) is ignored.
+    assert len(results) == 2
+    assert {model for item in results for model in item["pair"]} == {
+        "model_alpha",
+        "model_beta",
+    }
+    assert all(item["status"] == "success" for item in results)
+    assert all(item["winner"] == "model_alpha" for item in results)
+
+
 def test_default_output_path_uses_questions_stem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     judge = ContentJudge()
