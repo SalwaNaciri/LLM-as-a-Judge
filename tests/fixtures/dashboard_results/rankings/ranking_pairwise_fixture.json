@@ -1,0 +1,63 @@
+{
+ "ranking": [
+  {
+   "model": "model_gamma",
+   "wins": 7,
+   "losses": 0,
+   "ties": 1,
+   "inconsistent_comparisons": 1,
+   "comparisons": 8,
+   "points": 7.5,
+   "rank": 1
+  },
+  {
+   "model": "model_alpha",
+   "wins": 4,
+   "losses": 4,
+   "ties": 0,
+   "inconsistent_comparisons": 1,
+   "comparisons": 8,
+   "points": 4.0,
+   "rank": 2
+  },
+  {
+   "model": "model_beta",
+   "wins": 0,
+   "losses": 7,
+   "ties": 1,
+   "inconsistent_comparisons": 0,
+   "comparisons": 8,
+   "points": 0.5,
+   "rank": 3
+  }
+ ],
+ "head_to_head": [
+  {
+   "model_a": "model_alpha",
+   "model_b": "model_beta",
+   "model_a_wins": 4,
+   "model_b_wins": 0,
+   "ties": 0,
+   "inconsistent": 0,
+   "comparisons": 4
+  },
+  {
+   "model_a": "model_alpha",
+   "model_b": "model_gamma",
+   "model_a_wins": 0,
+   "model_b_wins": 3,
+   "ties": 1,
+   "inconsistent": 1,
+   "comparisons": 4
+  },
+  {
+   "model_a": "model_beta",
+   "model_b": "model_gamma",
+   "model_a_wins": 0,
+   "model_b_wins": 4,
+   "ties": 0,
+   "inconsistent": 0,
+   "comparisons": 4
+  }
+ ]
+}
