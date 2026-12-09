@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from litellm.exceptions import ModelNotMappedError
 
 from src.models.llm_client import (
     LLMClient,
@@ -213,6 +214,63 @@ def test_generate_handles_cost_calculation_error(
     ):
         result = client.generate(
             model="openai/gpt-4o-mini",
+            messages=[{"role": "user", "content": "Hello"}],
+        )
+
+    assert result.content == "Test response"
+    assert result.cost_usd is None
+
+
+def test_generate_omits_temperature_when_none(
+    client, mock_response
+):
+    """Temperature should not be sent when its value is None."""
+
+    with (
+        patch(
+            "src.models.llm_client.completion",
+            return_value=mock_response,
+        ) as mock_completion,
+        patch(
+            "src.models.llm_client.completion_cost",
+            return_value=0.001,
+        ),
+    ):
+        client.generate(
+            model="gemini/gemini-3.8-flash",
+            messages=[{"role": "user", "content": "Hello"}],
+            temperature=None,
+            max_tokens=64,
+            timeout=30.0,
+            num_retries=3,
+        )
+
+    mock_completion.assert_called_once_with(
+        model="gemini/gemini-3.8-flash",
+        messages=[{"role": "user", "content": "Hello"}],
+        timeout=30.0,
+        num_retries=3,
+        max_tokens=64,
+    )
+
+
+def test_generate_handles_model_not_mapped_cost_error(
+    client, mock_response
+):
+    """ModelNotMappedError from cost calculation should not fail generation."""
+
+    with (
+        patch(
+            "src.models.llm_client.completion",
+            return_value=mock_response,
+        ),
+        patch(
+            "src.models.llm_client.completion_cost",
+            side_effect=ModelNotMappedError("Cost unavailable"),
+        ),
+    ):
+        result = client.generate(
+            model="sambanova/gemma-4-31B-it",
             messages=[{"role": "user", "content": "Hello"}],
         )
 
