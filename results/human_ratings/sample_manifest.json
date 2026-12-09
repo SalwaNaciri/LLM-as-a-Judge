@@ -1,0 +1,60 @@
+{
+  "source": "data/benchmark/benchmark.json",
+  "seed": 42,
+  "size": 30,
+  "method": "stratified by category (>=1 per category, rest proportional), both question types guaranteed",
+  "question_ids": [
+    "q001",
+    "q009",
+    "q011",
+    "q016",
+    "q022",
+    "q023",
+    "q030",
+    "q038",
+    "q047",
+    "q055",
+    "q065",
+    "q083",
+    "q084",
+    "q099",
+    "q106",
+    "q108",
+    "q109",
+    "q114",
+    "q133",
+    "q137",
+    "q144",
+    "q145",
+    "q159",
+    "q160",
+    "q167",
+    "q168",
+    "q171",
+    "q187",
+    "q208",
+    "q218"
+  ],
+  "by_category": {
+    "big_data_ai": 1,
+    "coding": 1,
+    "college_biology": 4,
+    "college_chemistry": 3,
+    "college_physics": 3,
+    "general_knowledge": 1,
+    "global_facts": 3,
+    "high_school_european_history": 3,
+    "international_law": 3,
+    "management": 2,
+    "reasoning": 1,
+    "sociology": 5
+  },
+  "by_question_type": {
+    "multiple_choice": 26,
+    "open_ended": 4
+  },
+  "by_language": {
+    "en": 17,
+    "fr": 13
+  }
+}
