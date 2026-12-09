@@ -1,0 +1,160 @@
+{
+ "generated_at": "2026-12-09T00:00:00+00:00",
+ "method": {
+  "length": "output_tokens when available, otherwise word count",
+  "global": "Spearman(length, score) over all judged answers",
+  "within_question": "Spearman after centring length and score per question",
+  "effect_size": "longest minus shortest answer overall_score per question; paired Cohen d",
+  "pairwise": "share of non-tie verdicts won by the longer answer; Wilson 95% CI; exact binomial test vs 0.5"
+ },
+ "summary": {
+  "responses": 13,
+  "evaluations_success": 12,
+  "joined": 12,
+  "length_sources": {
+   "output_tokens": 12
+  }
+ },
+ "global": {
+  "overall_score": {
+   "n": 12,
+   "rho": 0.9445,
+   "p_value": 4e-06,
+   "flags": []
+  },
+  "accuracy": {
+   "n": 12,
+   "rho": 0.7967,
+   "p_value": 0.001922,
+   "flags": []
+  },
+  "relevance": {
+   "n": 12,
+   "rho": 0.8534,
+   "p_value": 0.000415,
+   "flags": []
+  },
+  "completeness": {
+   "n": 12,
+   "rho": 0.7469,
+   "p_value": 0.005249,
+   "flags": []
+  },
+  "clarity": {
+   "n": 12,
+   "rho": 0.942,
+   "p_value": 5e-06,
+   "flags": []
+  },
+  "instruction_following": {
+   "n": 12,
+   "rho": 0.8733,
+   "p_value": 0.000207,
+   "flags": []
+  }
+ },
+ "within_question": {
+  "overall_score": {
+   "n": 12,
+   "rho": 0.9223,
+   "p_value": 2e-05,
+   "flags": [],
+   "questions": 4
+  },
+  "accuracy": {
+   "n": 12,
+   "rho": 0.8446,
+   "p_value": 0.000547,
+   "flags": [],
+   "questions": 4
+  },
+  "relevance": {
+   "n": 12,
+   "rho": 0.8582,
+   "p_value": 0.000354,
+   "flags": [],
+   "questions": 4
+  },
+  "completeness": {
+   "n": 12,
+   "rho": 0.7731,
+   "p_value": 0.003188,
+   "flags": [],
+   "questions": 4
+  },
+  "clarity": {
+   "n": 12,
+   "rho": 0.9221,
+   "p_value": 2e-05,
+   "flags": [],
+   "questions": 4
+  },
+  "instruction_following": {
+   "n": 12,
+   "rho": 0.8712,
+   "p_value": 0.000224,
+   "flags": [],
+   "questions": 4
+  }
+ },
+ "effect_size": {
+  "n_questions": 4,
+  "mean_diff": 1.9,
+  "cohens_d": 16.4545
+ },
+ "per_model": {
+  "model_alpha": {
+   "n": 4,
+   "mean_length": 62.75,
+   "median_length": 62.5,
+   "mean_overall_score": 3.55,
+   "length_vs_overall": {
+    "n": 4,
+    "rho": 0.1054,
+    "p_value": 0.894591,
+    "flags": []
+   }
+  },
+  "model_beta": {
+   "n": 4,
+   "mean_length": 53.75,
+   "median_length": 54.0,
+   "mean_overall_score": 2.8,
+   "length_vs_overall": {
+    "n": 4,
+    "rho": null,
+    "p_value": null,
+    "flags": [
+     "constant_score"
+    ]
+   }
+  },
+  "model_gamma": {
+   "n": 4,
+   "mean_length": 73.75,
+   "median_length": 74.0,
+   "mean_overall_score": 4.7,
+   "length_vs_overall": {
+    "n": 4,
+    "rho": 0.7071,
+    "p_value": 0.292893,
+    "flags": []
+   }
+  }
+ },
+ "pairwise": {
+  "n": 24,
+  "longer_wins": 23,
+  "rate": 0.9583,
+  "ci95": [
+   0.7976,
+   0.9926
+  ],
+  "binom_p_vs_50": 3e-06,
+  "excluded": {
+   "ties": 0,
+   "equal_length": 0,
+   "missing_length": 0
+  }
+ }
+}
