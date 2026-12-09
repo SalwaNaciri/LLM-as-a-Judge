@@ -1,0 +1,28 @@
+# Position bias
+
+Question: does the pairwise judge prefer an answer because of **where it is shown** (A or B) rather than what it says? Code: `src/reliability/position_bias.py`.
+
+## Input
+
+Every `*.json` file in `results/pairwise/` (output of `run_pairwise`). By default each pair is judged twice: in the normal order and in the reversed order (`reversed=true`). The `agrees` flag says whether both orders picked the same winner.
+
+## Metrics
+
+| Metric | Without bias | Computation |
+| --- | --- | --- |
+| **Flip rate** | close to 0 | share of (question, model pair) judged in both orders whose verdict changes (`agrees == false`) |
+| **Position-A win rate** | close to 50% | among non-tie verdicts, share won by the answer shown in A; exact two-sided binomial test against 0.5 |
+| Tie rate | — | share of `tie` verdicts (reported, excluded from the A rate) |
+| Per model: win rate in A vs in B | gap close to 0 | `delta_a_minus_b` |
+
+Every rate comes with its count `n` and a 95% Wilson confidence interval. Failed comparisons (`status != "success"`) are excluded and counted in `summary.failed_excluded`. When `agrees` is missing, it is recomputed from the two winners.
+
+Breakdowns: `by_model_pair`, `by_question_type` and `by_model`.
+
+## Run
+
+```bash
+python -m src.reliability.position_bias
+```
+
+Output: `results/reports/position_bias.json`, which the dashboard reliability page reads. Tests: `tests/test_position_bias.py` (no bias, full bias, ties, failures, missing `agrees` flag).
