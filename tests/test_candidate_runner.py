@@ -1,5 +1,4 @@
-
-"""Tests for the candidate model runner."""
+﻿"""Tests for the candidate model runner."""
 
 import pytest
 
@@ -25,22 +24,22 @@ class FakeLLMClient:
 @pytest.mark.parametrize(
     ("provider", "model_id", "api_key_env"),
     [
-    (
-        "sambanova",
-        "sambanova/gemma-4-31B-it",
-        "SAMBANOVA_API_KEY",
-    ),
-    (
-        "groq",
-        "groq/openai/gpt-oss-120b",
-        "GROQ_API_KEY",
-    ),
-    (
-        "gemini",
-        "gemini/gemini-3.8-flash",
-        "GEMINI_API_KEY",
-    ),
-],
+        (
+            "groq",
+            "groq/openai/gpt-oss-120b",
+            "GROQ_API_KEY",
+        ),
+        (
+            "zai",
+            "zai/glm-4.5-flash",
+            "ZAI_API_KEY",
+        ),
+        (
+            "cohere",
+            "cohere/command-r7b-12-2024",
+            "COHERE_API_KEY",
+        ),
+    ],
 )
 def test_generate_candidate_routes_to_correct_model(
     provider, model_id, api_key_env, monkeypatch
@@ -55,19 +54,16 @@ def test_generate_candidate_routes_to_correct_model(
     assert response.content == "Test response"
     assert client.received_params["model"] == model_id
     assert client.received_params["messages"] == messages
-    if provider == "gemini":
-       assert client.received_params["temperature"] is None
-    else:
-       assert client.received_params["temperature"] == 0.0
-       assert client.received_params["max_tokens"] == 1024
+    assert client.received_params["temperature"] == 0.0
+    assert client.received_params["max_tokens"] == 1024
 
 
 def test_generate_candidate_fails_when_api_key_is_missing(monkeypatch):
-    monkeypatch.delenv("SAMBANOVA_API_KEY", raising=False)
+    monkeypatch.delenv("COHERE_API_KEY", raising=False)
 
     with pytest.raises(ValueError, match="Missing API key"):
         generate_candidate(
-            "sambanova",
+            "cohere",
             [{"role": "user", "content": "Hello"}],
             client=FakeLLMClient(),
         )

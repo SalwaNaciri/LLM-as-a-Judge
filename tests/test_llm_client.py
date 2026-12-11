@@ -1,4 +1,4 @@
-"""Tests for the unified LLM client."""
+﻿"""Tests for the unified LLM client."""
 
 from types import SimpleNamespace
 from unittest.mock import patch

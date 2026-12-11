@@ -1,5 +1,4 @@
-
-"""Tests for candidate LLM configurations."""
+﻿"""Tests for candidate LLM configurations."""
 
 import pytest
 
@@ -17,37 +16,34 @@ def test_three_candidate_models_are_configured():
 @pytest.mark.parametrize(
     ("provider", "expected_model", "expected_key"),
     [
-    (
-        "sambanova",
-        "sambanova/gemma-4-31B-it",
-        "SAMBANOVA_API_KEY",
-    ),
-    (
-        "groq",
-        "groq/openai/gpt-oss-120b",
-        "GROQ_API_KEY",
-    ),
-    (
-        "gemini",
-        "gemini/gemini-3.8-flash",
-        "GEMINI_API_KEY",
-    ),
-],
+        (
+            "groq",
+            "groq/openai/gpt-oss-120b",
+            "GROQ_API_KEY",
+        ),
+        (
+            "zai",
+            "zai/glm-4.5-flash",
+            "ZAI_API_KEY",
+        ),
+        (
+            "cohere",
+            "cohere/command-r7b-12-2024",
+            "COHERE_API_KEY",
+        ),
+    ],
 )
 def test_candidate_model_configuration(provider, expected_model, expected_key):
     model = get_candidate_model(provider)
 
     assert model.model_id == expected_model
     assert model.api_key_env == expected_key
-    if provider == "gemini":
-      assert model.temperature is None
-    else:
-      assert model.temperature == 0.0
-      assert model.max_tokens == 1024
+    assert model.temperature == 0.0
+    assert model.max_tokens == 1024
 
 
 def test_provider_name_is_case_insensitive():
-    assert get_candidate_model("SAMBANOVA") == get_candidate_model("sambanova")
+    assert get_candidate_model("GROQ") == get_candidate_model("groq")
 
 
 def test_unknown_provider_raises_error():
@@ -60,7 +56,7 @@ def test_list_candidate_models_returns_three_models():
 
     assert len(models) == 3
     assert {model.provider for model in models} == {
-        "sambanova",
         "groq",
-        "gemini",
+        "zai",
+        "cohere",
     }
