@@ -16,13 +16,6 @@ class CandidateModel:
 
 
 CANDIDATE_MODELS: dict[str, CandidateModel] = {
-    "sambanova": CandidateModel(
-        name="SambaNova",
-        provider="sambanova",
-        model_id="sambanova/gemma-4-31B-it",
-        api_key_env="SAMBANOVA_API_KEY",
-        temperature=0.0,
-    ),
     "groq": CandidateModel(
         name="Groq",
         provider="groq",
@@ -30,12 +23,19 @@ CANDIDATE_MODELS: dict[str, CandidateModel] = {
         api_key_env="GROQ_API_KEY",
         temperature=0.0,
     ),
-    "gemini": CandidateModel(
-        name="Google Gemini",
-        provider="gemini",
-        model_id="gemini/gemini-3.8-flash",
-        api_key_env="GEMINI_API_KEY",
-        temperature=None,
+    "zai": CandidateModel(
+        name="Z.AI",
+        provider="zai",
+        model_id="zai/glm-4.5-flash",
+        api_key_env="ZAI_API_KEY",
+        temperature=0.0,
+    ),
+    "cohere": CandidateModel(
+        name="Cohere",
+        provider="cohere",
+        model_id="cohere/command-r7b-12-2024",
+        api_key_env="COHERE_API_KEY",
+        temperature=0.0,
     ),
 }
 

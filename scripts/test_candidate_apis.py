@@ -29,10 +29,6 @@ def main():
     print("\n=== LIVE API CONNECTIVITY TEST ===\n")
 
     for config in list_candidate_models():
-        if config.provider == "sambanova":
-            print(f"{config.name}: SKIPPED (previous HTTP 402)")
-            continue
-
         if not os.getenv(config.api_key_env):
             print(f"{config.name}: KEY MISSING")
             continue
