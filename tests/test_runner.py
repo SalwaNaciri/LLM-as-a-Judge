@@ -12,7 +12,7 @@ from src.benchmark.runner import (
     run_benchmark,
     save_results,
 )
-from src.models.candidate_models import CandidateModel
+from src.models.candidate_models import CandidateModel, list_candidate_models
 from src.models.llm_client import LLMClientError, LLMResponse
 
 
@@ -176,6 +176,30 @@ def test_run_benchmark_executes_all_questions_and_models(sample_questions, two_m
     assert {r["question_id"] for r in records} == {"q001", "q002"}
     assert {r["model"] for r in records} == {"model_a", "model_b"}
     assert all(r["status"] == "success" for r in records)
+
+
+def test_run_benchmark_executes_three_configured_providers(
+    sample_questions, monkeypatch
+):
+    for env_var in ("GROQ_API_KEY", "ZAI_API_KEY", "COHERE_API_KEY"):
+        monkeypatch.setenv(env_var, "test-key")
+
+    models = list_candidate_models()
+    client = FakeClient()
+
+    records = run_benchmark([sample_questions[0]], models=models, client=client)
+
+    assert len(models) == 3
+    assert len(records) == 3
+    assert {r["model"] for r in records} == {"groq", "zai", "cohere"}
+    assert all(r["status"] == "success" for r in records)
+    assert all(r["response"] == "OK" for r in records)
+    assert len(client.calls) == 3
+    assert {call["model"] for call in client.calls} == {
+        "groq/openai/gpt-oss-120b",
+        "zai/glm-4.5-flash",
+        "cohere/command-r7b-12-2024",
+    }
 
 
 def test_run_benchmark_maps_llm_response_fields(sample_questions, two_models):
