@@ -1,4 +1,4 @@
-﻿"""Configuration of the three candidate LLMs used in the benchmark."""
+"""Configuration of the three candidate LLMs used in the benchmark."""
 
 from dataclasses import dataclass
 

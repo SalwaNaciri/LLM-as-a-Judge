@@ -242,5 +242,14 @@ desktop.ini
 *.tmp
 *.bak
 
-# Raw benchmark datasets
+
+# Downloaded benchmark datasets
 data/raw/
+
+# Generated benchmark data
+data/processed/
+
+# Local sample data
+data/sample/*.jsonl
+
+!data/sample/benchmark_dataset.jsonl

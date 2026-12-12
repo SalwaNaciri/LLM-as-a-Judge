@@ -1,4 +1,4 @@
-﻿"""Tests for the candidate model runner."""
+"""Tests for the candidate model runner."""
 
 import pytest
 

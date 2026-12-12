@@ -1,12 +1,14 @@
-
 """Unified client for calling language models through LiteLLM."""
 
 from dataclasses import dataclass
 from time import perf_counter
 from typing import Any
 
+from dotenv import load_dotenv
 from litellm import completion, completion_cost
 from litellm.exceptions import ModelNotMappedError
+
+load_dotenv()
 
 
 class LLMClientError(Exception):
@@ -35,6 +37,8 @@ class LLMClient:
         messages: list[dict[str, str]],
         temperature: float | None = 0.0,
         max_tokens: int | None = None,
+        timeout: float = 60.0,
+        num_retries: int = 2,
         **kwargs: Any,
     ) -> LLMResponse:
         """Send a request and return a normalized response."""
@@ -48,12 +52,15 @@ class LLMClient:
         request_params = {
             "model": model,
             "messages": messages,
+            "temperature": temperature,
+            "timeout": timeout,
+            "num_retries": num_retries,
             **kwargs,
         }
 
         # Do not send temperature when its value is None.
-        if temperature is not None:
-            request_params["temperature"] = temperature
+        if temperature is None:
+            request_params.pop("temperature", None)
 
         if max_tokens is not None:
             request_params["max_tokens"] = max_tokens
@@ -94,7 +101,7 @@ class LLMClient:
 
         try:
             cost = completion_cost(completion_response=response)
-        except (ModelNotMappedError, RuntimeError):
+        except (ModelNotMappedError, ValueError, KeyError, TypeError, RuntimeError):
             cost = None
 
         return LLMResponse(

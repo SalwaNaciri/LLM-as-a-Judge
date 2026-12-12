@@ -1,4 +1,4 @@
-﻿"""Tests for candidate LLM configurations."""
+"""Tests for candidate LLM configurations."""
 
 import pytest
 
