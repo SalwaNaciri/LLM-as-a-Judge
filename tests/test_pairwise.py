@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 
 from src.judge.evaluator import JudgeClient, JudgeResponseError
-from src.judge.pairwise import parse_pairwise_output, rank_models, run_pairwise
+from src.judge.pairwise import (
+    _comparison_outcomes,
+    parse_pairwise_output,
+    rank_models,
+    run_pairwise,
+    save_ranking,
+)
 
 ANSWERS = {
     "model_alpha": "réponse alpha",
@@ -201,6 +207,7 @@ def test_rank_models_by_wins_losses_ties() -> None:
         "wins": 1,
         "losses": 0,
         "ties": 1,
+        "inconsistent_comparisons": 0,
         "comparisons": 2,
         "points": 1.5,
         "rank": 1,
@@ -383,6 +390,188 @@ def test_pairwise_accepts_benchmark_questions_and_multiple_choice(tmp_path: Path
     assert all(result["question_type"] == "multiple_choice" for result in results)
     assert all("### Options" in prompt for prompt in judge.prompts)
     assert all("Option correcte : A." in prompt for prompt in judge.prompts)
+
+
+def pairwise_record(
+    question_id: str = "q001",
+    models: tuple[str, str] = ("model_alpha", "model_beta"),
+    winner: str = "model_alpha",
+    reversed_order: bool = False,
+    status: str = "success",
+) -> dict:
+    """Build a minimal pairwise result record for ranking tests."""
+    model_1, model_2 = models
+    if winner == "tie":
+        winner_position = "tie"
+        winner_model = None
+    else:
+        winner_model = winner
+        winner_position = "A" if winner == model_1 else "B"
+    return {
+        "question_id": question_id,
+        "pair": [model_1, model_2],
+        "models": [model_1, model_2],
+        "positions": {model_1: "A", model_2: "B"},
+        "winner_position": winner_position,
+        "winner_model": winner_model,
+        "winner": winner_model or "tie",
+        "reversed": reversed_order,
+        "status": status,
+    }
+
+
+def test_rank_counts_agreeing_orders_once() -> None:
+    records = [
+        pairwise_record(winner="model_alpha", reversed_order=False),
+        pairwise_record(winner="model_alpha", reversed_order=True),
+    ]
+
+    ranking = rank_models(records, ["model_alpha", "model_beta"])
+    by_model = {row["model"]: row for row in ranking}
+
+    assert by_model["model_alpha"]["wins"] == 1
+    assert by_model["model_alpha"]["comparisons"] == 1
+    assert by_model["model_beta"]["losses"] == 1
+    assert by_model["model_beta"]["comparisons"] == 1
+    assert by_model["model_alpha"]["inconsistent_comparisons"] == 0
+
+
+def test_disagreeing_orders_count_as_tie_and_inconsistent() -> None:
+    records = [
+        pairwise_record(winner="model_alpha", reversed_order=False),
+        pairwise_record(winner="model_beta", reversed_order=True),
+    ]
+
+    ranking = rank_models(records, ["model_alpha", "model_beta"])
+    by_model = {row["model"]: row for row in ranking}
+
+    assert by_model["model_alpha"]["wins"] == 0
+    assert by_model["model_alpha"]["losses"] == 0
+    assert by_model["model_alpha"]["ties"] == 1
+    assert by_model["model_alpha"]["comparisons"] == 1
+    assert by_model["model_alpha"]["inconsistent_comparisons"] == 1
+    assert by_model["model_beta"]["inconsistent_comparisons"] == 1
+
+
+def test_single_run_is_used_and_marked() -> None:
+    records = [
+        pairwise_record(winner="model_alpha", reversed_order=False),
+        pairwise_record(
+            winner="model_alpha", reversed_order=True, status="error"
+        ),
+    ]
+
+    outcomes = _comparison_outcomes(records)
+
+    assert len(outcomes) == 1
+    assert outcomes[0]["kind"] == "single_run"
+    assert outcomes[0]["winner"] == "model_alpha"
+
+    ranking = rank_models(records, ["model_alpha", "model_beta"])
+    by_model = {row["model"]: row for row in ranking}
+    assert by_model["model_alpha"]["wins"] == 1
+    assert by_model["model_beta"]["losses"] == 1
+
+
+def test_failed_runs_are_ignored() -> None:
+    records = [
+        pairwise_record(reversed_order=False, status="error"),
+        pairwise_record(reversed_order=True, status="timeout"),
+    ]
+
+    assert rank_models(records) == []
+
+
+def test_models_without_comparisons_appear_with_zeros() -> None:
+    records = [pairwise_record(winner="model_alpha")]
+
+    ranking = rank_models(
+        records, ["model_alpha", "model_beta", "model_gamma"]
+    )
+    by_model = {row["model"]: row for row in ranking}
+
+    assert "model_gamma" in by_model
+    gamma = by_model["model_gamma"]
+    assert gamma["wins"] == 0
+    assert gamma["losses"] == 0
+    assert gamma["ties"] == 0
+    assert gamma["comparisons"] == 0
+    assert gamma["inconsistent_comparisons"] == 0
+    assert gamma["points"] == 0
+
+
+def test_ranking_is_deterministic_and_order_independent() -> None:
+    records = [
+        pairwise_record(winner="model_alpha"),
+        pairwise_record(
+            models=("model_alpha", "model_gamma"), winner="tie"
+        ),
+        pairwise_record(
+            models=("model_beta", "model_gamma"), winner="model_gamma"
+        ),
+    ]
+
+    first = rank_models(records, ["model_alpha", "model_beta", "model_gamma"])
+    second = rank_models(records, ["model_gamma", "model_beta", "model_alpha"])
+
+    assert first == second
+
+
+def test_save_ranking_writes_json_and_csv(tmp_path: Path) -> None:
+    records = [
+        pairwise_record(winner="model_alpha", reversed_order=False),
+        pairwise_record(winner="model_alpha", reversed_order=True),
+        pairwise_record(
+            models=("model_alpha", "model_gamma"), winner="tie"
+        ),
+    ]
+    pairwise_path = tmp_path / "pairwise_q001.json"
+    pairwise_path.write_text(json.dumps(records), encoding="utf-8")
+    output_path = tmp_path / "ranking_q001.json"
+
+    result = save_ranking(pairwise_path, output_path=output_path)
+
+    json_path = tmp_path / "ranking_q001.json"
+    csv_path = tmp_path / "ranking_q001.csv"
+    assert json_path.exists()
+    assert csv_path.exists()
+    assert result["json_path"] == str(json_path)
+    assert result["csv_path"] == str(csv_path)
+
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    assert set(payload) == {"ranking", "head_to_head"}
+    assert len(payload["ranking"]) == 3
+    for field in (
+        "model",
+        "wins",
+        "losses",
+        "ties",
+        "inconsistent_comparisons",
+        "comparisons",
+        "points",
+        "rank",
+    ):
+        assert field in payload["ranking"][0]
+
+    head_to_head = payload["head_to_head"]
+    assert len(head_to_head) == 2
+    for field in (
+        "model_a",
+        "model_b",
+        "model_a_wins",
+        "model_b_wins",
+        "ties",
+        "inconsistent",
+        "comparisons",
+    ):
+        assert field in head_to_head[0]
+
+    header = csv_path.read_text(encoding="utf-8").splitlines()[0]
+    assert header == (
+        "model,wins,losses,ties,inconsistent_comparisons,"
+        "comparisons,points,rank"
+    )
+    assert len(csv_path.read_text(encoding="utf-8").splitlines()) == 4
 
 
 def test_default_output_path_uses_questions_stem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
