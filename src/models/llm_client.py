@@ -76,15 +76,19 @@ class LLMClient:
 
         latency = perf_counter() - start_time
 
+        # Extract generated content.
         try:
             content = response.choices[0].message.content
+
             if content is None:
                 content = ""
+
         except (AttributeError, IndexError, TypeError) as exc:
             raise LLMClientError(
                 "The model returned an invalid response."
             ) from exc
 
+        # Extract token usage.
         usage = getattr(response, "usage", None)
 
         prompt_tokens = getattr(usage, "prompt_tokens", None)
@@ -94,6 +98,7 @@ class LLMClient:
         # Estimate API cost.
         # Cost estimation is optional and must not block generation.
         cost = None
+
         try:
             cost = completion_cost(completion_response=response)
         except (ModelNotMappedError, ValueError, KeyError, TypeError, RuntimeError):

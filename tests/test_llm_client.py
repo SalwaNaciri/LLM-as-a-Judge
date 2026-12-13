@@ -1,5 +1,4 @@
-
-"""Tests for the unified LLM client."""
+﻿"""Tests for the unified LLM client."""
 
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -237,7 +236,7 @@ def test_generate_omits_temperature_when_none(
         ),
     ):
         client.generate(
-            model="gemini/gemini-3.8-flash",
+            model="provider/model-no-default-temperature",
             messages=[{"role": "user", "content": "Hello"}],
             temperature=None,
             max_tokens=64,
@@ -246,7 +245,7 @@ def test_generate_omits_temperature_when_none(
         )
 
     mock_completion.assert_called_once_with(
-        model="gemini/gemini-3.8-flash",
+        model="provider/model-no-default-temperature",
         messages=[{"role": "user", "content": "Hello"}],
         timeout=30.0,
         num_retries=3,
@@ -270,7 +269,7 @@ def test_generate_handles_model_not_mapped_cost_error(
         ),
     ):
         result = client.generate(
-            model="sambanova/gemma-4-31B-it",
+            model="provider/unknown-model",
             messages=[{"role": "user", "content": "Hello"}],
         )
 
