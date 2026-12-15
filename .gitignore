@@ -253,3 +253,10 @@ data/processed/
 data/sample/*.jsonl
 
 !data/sample/benchmark_dataset.jsonl
+
+# Generated benchmark and judge outputs
+results/*
+!results/responses/
+results/responses/*
+!results/responses/sample_responses.json
+!results/responses/benchmark_responses.json
