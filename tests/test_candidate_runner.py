@@ -59,6 +59,35 @@ def test_generate_candidate_routes_to_correct_model(
     assert client.received_params["messages"] == messages
     assert client.received_params["temperature"] == 0.0
     assert client.received_params["max_tokens"] == max_tokens
+    assert "extra_body" not in client.received_params
+
+
+def test_generate_candidate_uses_configured_timeout(monkeypatch):
+    monkeypatch.setenv("ZAI_API_KEY", "test-key")
+    client = FakeLLMClient()
+
+    generate_candidate(
+        "zai",
+        [{"role": "user", "content": "Hello"}],
+        client=client,
+    )
+
+    assert client.received_params["timeout"] == 180.0
+
+
+def test_generate_candidate_forwards_extra_body(monkeypatch):
+    monkeypatch.setenv("ZAI_API_KEY", "test-key")
+    client = FakeLLMClient()
+    thinking = {"thinking": {"type": "disabled"}}
+
+    generate_candidate(
+        "zai",
+        [{"role": "user", "content": "Hello"}],
+        client=client,
+        extra_body=thinking,
+    )
+
+    assert client.received_params["extra_body"] == thinking
 
 
 def test_generate_candidate_allows_request_overrides(monkeypatch):

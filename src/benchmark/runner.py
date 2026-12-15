@@ -9,7 +9,7 @@ import random
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,7 @@ from litellm.exceptions import (
     PaymentRequiredError,
     PermissionDeniedError,
     RateLimitError,
+    Timeout,
 )
 
 from src.models.candidate_models import (
@@ -330,6 +331,8 @@ def _generate_once(
             client=client,
             max_tokens=max_tokens,
             num_retries=num_retries,
+            timeout=model.timeout_s,
+            extra_body=model.extra_body,
         )
 
     if client is None:
@@ -337,14 +340,18 @@ def _generate_once(
             f"Unknown provider '{model.provider}' and no client was provided."
         )
 
-    return client.generate(
-        model=model.model_id,
-        messages=messages,
-        temperature=model.temperature,
-        max_tokens=max_tokens,
-        timeout=getattr(model, "timeout", 60.0),
-        num_retries=num_retries,
-    )
+    request_params = {
+        "model": model.model_id,
+        "messages": messages,
+        "temperature": model.temperature,
+        "max_tokens": max_tokens,
+        "timeout": model.timeout_s,
+        "num_retries": num_retries,
+    }
+    if model.extra_body is not None:
+        request_params["extra_body"] = model.extra_body
+
+    return client.generate(**request_params)
 
 
 def _call_with_policy(
@@ -356,7 +363,7 @@ def _call_with_policy(
 ) -> LLMResponse:
     """Call a model with throttling, retry, and budget policies."""
 
-    rate_limit_attempt = 0
+    transient_attempt = 0
 
     while True:
         policy.budget.check(model.provider)
@@ -378,12 +385,12 @@ def _call_with_policy(
                 ) from exc
 
             if (
-                _caused_by(exc, (RateLimitError,))
-                and rate_limit_attempt < policy.max_retries
+                _caused_by(exc, (RateLimitError, Timeout))
+                and transient_attempt < policy.max_retries
             ):
-                delay = policy.base_backoff_s * (2**rate_limit_attempt)
+                delay = policy.base_backoff_s * (2**transient_attempt)
                 policy.sleep(delay)
-                rate_limit_attempt += 1
+                transient_attempt += 1
                 continue
 
             raise
@@ -742,9 +749,18 @@ def _print_plan(
         if cohere_calls > 1000:
             print("WARNING: planned Cohere calls exceed the monthly trial limit.")
 
-    if per_model.get("zai", 0):
+    zai_model = next((model for model in models if model.provider == "zai"), None)
+    if per_model.get("zai", 0) and zai_model is not None:
+        thinking = (
+            "disabled via extra_body"
+            if zai_model.extra_body is not None
+            else "default"
+        )
         print(
-            "Z.AI: max_tokens=4096, with empty-response retries up to 8192 tokens."
+            f"Z.AI: timeout={zai_model.timeout_s:g}s, "
+            f"min_interval={zai_model.min_interval_s:g}s, "
+            f"max_tokens={zai_model.max_tokens}, empty-response retries up to "
+            f"{zai_model.empty_retry_max_tokens}, thinking={thinking}."
         )
 
     return pending, per_model
@@ -791,6 +807,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Sampling seed (default: 42).",
     )
     parser.add_argument(
+        "--zai-thinking-disabled",
+        action="store_true",
+        help=(
+            "Send Z.AI thinking.type=disabled via extra_body. Off by default; "
+            "validate with one real call before relying on it."
+        ),
+    )
+    parser.add_argument(
         "--manifest",
         type=Path,
         default=None,
@@ -831,6 +855,17 @@ def main(argv: list[str] | None = None) -> int:
         benchmark = load_benchmark(benchmark_path)
     except (OSError, TypeError, ValueError) as exc:
         parser.error(str(exc))
+
+    if args.zai_thinking_disabled:
+        models = [
+            replace(
+                model,
+                extra_body={"thinking": {"type": "disabled"}},
+            )
+            if model.provider == "zai"
+            else model
+            for model in models
+        ]
 
     questions = benchmark["questions"]
     manifest = None

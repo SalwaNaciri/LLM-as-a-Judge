@@ -274,6 +274,52 @@ def test_cli_real_default_budget_covers_the_worst_case_plan(
     assert "Default --real call budget: 24 calls" in capsys.readouterr().out
 
 
+def test_cli_can_disable_zai_thinking(
+    benchmark_path, tmp_path, monkeypatch
+):
+    captured = {}
+
+    def fake_run_benchmark_file(
+        benchmark_path,
+        output_path,
+        models=None,
+        client=None,
+        *,
+        questions=None,
+        max_total_calls=None,
+        stats=None,
+    ):
+        captured["models"] = models
+        stats.calls_made = 0
+        return [], Path(output_path)
+
+    monkeypatch.setattr(
+        "src.benchmark.runner.run_benchmark_file",
+        fake_run_benchmark_file,
+    )
+
+    exit_code = main(
+        [
+            "--benchmark",
+            str(benchmark_path),
+            "--output",
+            str(tmp_path / "responses.json"),
+            "--models",
+            "zai",
+            "--limit",
+            "1",
+            "--real",
+            "--yes",
+            "--zai-thinking-disabled",
+        ]
+    )
+
+    assert exit_code == 0
+    assert captured["models"][0].extra_body == {
+        "thinking": {"type": "disabled"}
+    }
+
+
 def test_cli_real_run_uses_resume_path(
     benchmark_path, tmp_path, monkeypatch, capsys
 ):

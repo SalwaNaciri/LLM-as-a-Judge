@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from litellm.exceptions import PaymentRequiredError, RateLimitError
+from litellm.exceptions import PaymentRequiredError, RateLimitError, Timeout
 
 from src.benchmark.runner import (
     RunnerStats,
@@ -587,6 +587,90 @@ def test_run_benchmark_backs_off_on_rate_limit(sample_questions, two_models):
     )
 
     assert records[0]["status"] == "success"
+    assert client.calls == 2
+    assert sleeps == [pytest.approx(0.5)]
+
+
+def _zai_model():
+    return CandidateModel(
+        name="Z.AI",
+        provider="zai",
+        model_id="zai/glm-4.5-flash",
+        api_key_env="ZAI_API_KEY",
+        max_tokens=4096,
+        min_interval_s=0.0,
+        timeout_s=180.0,
+    )
+
+
+def test_timeout_is_retried_once_for_zai(
+    sample_questions, monkeypatch
+):
+    monkeypatch.setenv("ZAI_API_KEY", "test-key")
+
+    class TimeoutOnceClient:
+        def __init__(self):
+            self.calls = []
+
+        def generate(self, **kwargs):
+            self.calls.append(kwargs)
+            if len(self.calls) == 1:
+                error = Timeout("timed out", kwargs["model"], "test")
+                raise LLMClientError("timed out") from error
+            return LLMResponse(
+                model=kwargs["model"],
+                content="OK",
+                latency_seconds=0.1,
+                prompt_tokens=1,
+                completion_tokens=2,
+                total_tokens=3,
+                cost_usd=0.0,
+            )
+
+    client = TimeoutOnceClient()
+    sleeps = []
+
+    records = run_benchmark(
+        [sample_questions[0]],
+        models=[_zai_model()],
+        client=client,
+        base_backoff_s=0.5,
+        sleep=sleeps.append,
+    )
+
+    assert records[0]["status"] == "success"
+    assert len(client.calls) == 2
+    assert sleeps == [pytest.approx(0.5)]
+    assert client.calls[0]["timeout"] == 180.0
+
+
+def test_persistent_timeout_is_retried_at_most_once(
+    sample_questions, monkeypatch
+):
+    monkeypatch.setenv("ZAI_API_KEY", "test-key")
+
+    class AlwaysTimeoutClient:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, **kwargs):
+            self.calls += 1
+            error = Timeout("timed out", kwargs["model"], "test")
+            raise LLMClientError("timed out") from error
+
+    client = AlwaysTimeoutClient()
+    sleeps = []
+
+    records = run_benchmark(
+        [sample_questions[0]],
+        models=[_zai_model()],
+        client=client,
+        base_backoff_s=0.5,
+        sleep=sleeps.append,
+    )
+
+    assert records[0]["status"] == "error"
+    assert "timed out" in records[0]["error"]
     assert client.calls == 2
     assert sleeps == [pytest.approx(0.5)]
 

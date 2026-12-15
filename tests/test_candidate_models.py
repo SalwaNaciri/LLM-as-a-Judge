@@ -54,6 +54,14 @@ def test_cohere_has_trial_rate_limit_interval():
     assert model.max_calls is None
 
 
+def test_zai_has_conservative_timeout_and_interval():
+    model = get_candidate_model("zai")
+
+    assert model.timeout_s == 180.0
+    assert model.min_interval_s == 5.0
+    assert model.extra_body is None
+
+
 def test_provider_name_is_case_insensitive():
     assert get_candidate_model("GROQ") == get_candidate_model("groq")
 
