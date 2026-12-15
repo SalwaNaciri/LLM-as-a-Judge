@@ -33,6 +33,7 @@ from src.models.llm_client import LLMClient, LLMClientError, LLMResponse
 DEFAULT_BENCHMARK_PATH = Path("data/benchmark/benchmark.json")
 DEFAULT_RESULTS_DIR = Path("results/responses")
 DEFAULT_MAX_RETRY_TOKENS = 8192
+DEFAULT_MAX_ATTEMPTS_PER_PAIR = 4
 
 
 class EmptyResponseError(LLMClientError):
@@ -115,9 +116,17 @@ class ModelThrottle:
 class RunnerPolicy:
     throttle: ModelThrottle
     budget: CallBudget
-    max_retries: int = 3
+    max_retries: int = 1
     base_backoff_s: float = 1.0
     sleep: Callable[[float], None] = time.sleep
+
+
+@dataclass
+class RunnerStats:
+    """Observed call counts for a benchmark run."""
+
+    planned_calls: int = 0
+    calls_made: int = 0
 
 
 FATAL_API_ERRORS = (
@@ -436,10 +445,11 @@ def run_benchmark(
     existing_records: list[dict[str, Any]] | None = None,
     on_record: Callable[[list[dict[str, Any]]], None] | None = None,
     max_total_calls: int | None = None,
-    max_retries: int = 3,
+    max_retries: int = 1,
     base_backoff_s: float = 1.0,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
+    stats: RunnerStats | None = None,
 ) -> list[dict[str, Any]]:
     """Execute benchmark questions against candidate models.
 
@@ -468,30 +478,36 @@ def run_benchmark(
         sleep=sleep,
     )
 
-    for question in questions:
-        messages = build_prompt_messages(question)
-        for model in selected_models:
-            key = (question.get("question_id"), model.provider)
-            if key in completed:
-                continue
+    try:
+        for question in questions:
+            messages = build_prompt_messages(question)
+            for model in selected_models:
+                key = (question.get("question_id"), model.provider)
+                if key in completed:
+                    continue
 
-            try:
-                response = _generate_with_empty_retry(
-                    model,
-                    messages,
-                    llm_client,
-                    policy,
-                )
-                record = _response_to_record(question, model, response)
-                completed.add(key)
-            except (LLMClientError, ValueError, RuntimeError, TypeError) as exc:
-                record = _error_to_record(question, model, exc)
+                try:
+                    response = _generate_with_empty_retry(
+                        model,
+                        messages,
+                        llm_client,
+                        policy,
+                    )
+                    record = _response_to_record(question, model, response)
+                    completed.add(key)
+                except (LLMClientError, ValueError, RuntimeError, TypeError) as exc:
+                    record = _error_to_record(question, model, exc)
 
-            results = [result for result in results if _record_key(result) != key]
-            results.append(record)
+                results = [
+                    result for result in results if _record_key(result) != key
+                ]
+                results.append(record)
 
-            if on_record is not None:
-                on_record(results)
+                if on_record is not None:
+                    on_record(results)
+    finally:
+        if stats is not None:
+            stats.calls_made = policy.budget.total_calls
 
     return results
 
@@ -617,6 +633,7 @@ def run_benchmark_file(
     *,
     questions: list[dict[str, Any]] | None = None,
     max_total_calls: int | None = None,
+    stats: RunnerStats | None = None,
 ) -> tuple[list[dict[str, Any]], Path]:
     """Load, resume, run, and incrementally save a benchmark file.
 
@@ -641,6 +658,7 @@ def run_benchmark_file(
         existing_records=existing_records,
         on_record=persist,
         max_total_calls=max_total_calls,
+        stats=stats,
     )
     save_results(records, saved_path)
     return records, saved_path
@@ -782,7 +800,11 @@ def main(argv: list[str] | None = None) -> int:
         "--max-calls",
         type=_non_negative_int,
         default=None,
-        help="Global API call budget for this run.",
+        help=(
+            "Global API call budget for this run. Defaults for --real to the "
+            "worst-case plan (planned calls plus empty-response and transient "
+            "retry allowances)."
+        ),
     )
     parser.add_argument(
         "--dry-run",
@@ -841,18 +863,32 @@ def main(argv: list[str] | None = None) -> int:
         completed,
     )
 
-    if args.max_calls is not None and pending > args.max_calls:
-        print(
-            f"WARNING: {pending} calls are pending but --max-calls is "
-            f"{args.max_calls}; the run will stop at the limit."
-        )
+    default_max_calls = pending * DEFAULT_MAX_ATTEMPTS_PER_PAIR
+    max_total_calls = (
+        default_max_calls if args.max_calls is None else args.max_calls
+    )
+
+    if pending:
+        if args.max_calls is None:
+            print(
+                f"Default --real call budget: {default_max_calls} calls = "
+                f"{pending} planned + {pending} empty-response retries + "
+                f"{pending * 2} transient retries "
+                "(at most one 429/timeout retry per attempt)."
+            )
+        elif pending > args.max_calls:
+            print(
+                f"WARNING: {pending} calls are pending but --max-calls is "
+                f"{args.max_calls}; the run will stop at the limit."
+            )
 
     if pending == 0:
         print("Nothing to do: all selected records are already successful.")
+        print("Calls made / planned: 0 / 0")
         return 0
 
     if args.dry_run:
-        print("Dry run: no API calls made.")
+        print(f"Dry run: no API calls made. Calls made / planned: 0 / {pending}")
         return 0
 
     if not args.real:
@@ -871,15 +907,19 @@ def main(argv: list[str] | None = None) -> int:
             print("Aborted: no API calls made.")
             return 1
 
+    stats = RunnerStats(planned_calls=pending)
+
     try:
         records, saved_path = run_benchmark_file(
             benchmark_path,
             output_path,
             models=models,
             questions=questions,
-            max_total_calls=args.max_calls,
+            max_total_calls=max_total_calls,
+            stats=stats,
         )
     except RunnerStopped as exc:
+        print(f"Calls made / planned: {stats.calls_made} / {pending}")
         print(f"Run stopped: {exc}", file=sys.stderr)
         return 3
 
@@ -889,6 +929,7 @@ def main(argv: list[str] | None = None) -> int:
         f"Saved {len(records)} records to {saved_path} "
         f"(success={success}, error={errors})."
     )
+    print(f"Calls made / planned: {stats.calls_made} / {pending}")
     return 0
 
 

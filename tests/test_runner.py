@@ -8,6 +8,7 @@ import pytest
 from litellm.exceptions import PaymentRequiredError, RateLimitError
 
 from src.benchmark.runner import (
+    RunnerStats,
     RunnerStopped,
     build_prompt_messages,
     load_benchmark,
@@ -633,6 +634,47 @@ def test_run_benchmark_stops_at_global_call_budget(
         )
 
     assert saved_lengths == [1]
+
+
+def test_run_benchmark_counts_calls_made(sample_questions, two_models):
+    stats = RunnerStats()
+
+    run_benchmark(
+        sample_questions,
+        models=[two_models[0]],
+        client=FakeClient(),
+        stats=stats,
+    )
+
+    assert stats.calls_made == 2
+
+
+def test_retry_attempt_counts_against_global_budget(sample_questions, two_models):
+    class RateLimitedOnceClient:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, **kwargs):
+            self.calls += 1
+            error = RateLimitError("slow down", "test", kwargs["model"])
+            raise LLMClientError("rate limited") from error
+
+    client = RateLimitedOnceClient()
+    stats = RunnerStats()
+
+    with pytest.raises(RunnerStopped, match="Global call budget"):
+        run_benchmark(
+            [sample_questions[0]],
+            models=[two_models[0]],
+            client=client,
+            max_total_calls=1,
+            max_retries=1,
+            sleep=lambda _: None,
+            stats=stats,
+        )
+
+    assert client.calls == 1
+    assert stats.calls_made == 1
 
 
 def test_run_benchmark_stops_at_model_call_budget(sample_questions):

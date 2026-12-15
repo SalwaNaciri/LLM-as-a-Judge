@@ -176,7 +176,7 @@ def test_cli_typed_confirmation_can_abort(
 
 
 def test_cli_limit_runs_only_the_selected_questions(
-    benchmark_path, tmp_path, monkeypatch
+    benchmark_path, tmp_path, monkeypatch, capsys
 ):
     for env_var in ("GROQ_API_KEY", "ZAI_API_KEY", "COHERE_API_KEY"):
         monkeypatch.setenv(env_var, "test-key")
@@ -223,6 +223,55 @@ def test_cli_limit_runs_only_the_selected_questions(
         "q003",
     }
     assert len(calls) == 9
+    assert "Calls made / planned: 9 / 9" in capsys.readouterr().out
+
+
+def test_cli_real_default_budget_covers_the_worst_case_plan(
+    benchmark_path, tmp_path, monkeypatch, capsys
+):
+    captured = {}
+
+    def fake_run_benchmark_file(
+        benchmark_path,
+        output_path,
+        models=None,
+        client=None,
+        *,
+        questions=None,
+        max_total_calls=None,
+        stats=None,
+    ):
+        captured["questions"] = questions
+        captured["max_total_calls"] = max_total_calls
+        captured["planned_calls"] = stats.planned_calls
+        stats.calls_made = 0
+        return [], Path(output_path)
+
+    monkeypatch.setattr(
+        "src.benchmark.runner.run_benchmark_file",
+        fake_run_benchmark_file,
+    )
+
+    exit_code = main(
+        [
+            "--benchmark",
+            str(benchmark_path),
+            "--output",
+            str(tmp_path / "responses.json"),
+            "--models",
+            "groq,zai,cohere",
+            "--limit",
+            "2",
+            "--real",
+            "--yes",
+        ]
+    )
+
+    assert exit_code == 0
+    assert len(captured["questions"]) == 2
+    assert captured["planned_calls"] == 6
+    assert captured["max_total_calls"] == 24
+    assert "Default --real call budget: 24 calls" in capsys.readouterr().out
 
 
 def test_cli_real_run_uses_resume_path(
@@ -239,6 +288,7 @@ def test_cli_real_run_uses_resume_path(
         *,
         questions=None,
         max_total_calls=None,
+        stats=None,
     ):
         calls.append(
             {
@@ -247,8 +297,11 @@ def test_cli_real_run_uses_resume_path(
                 "models": models,
                 "questions": questions,
                 "max_total_calls": max_total_calls,
+                "stats": stats,
             }
         )
+        if stats is not None:
+            stats.calls_made = 1
         records = [
             {
                 "question_id": "q001",
