@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -245,34 +247,88 @@ def _generate_with_empty_retry(
     raise EmptyResponseError(_merge_responses(responses))
 
 
+def _record_key(record: dict[str, Any]) -> tuple[Any, Any]:
+    return record.get("question_id"), record.get("model")
+
+
 def run_benchmark(
     questions: list[dict[str, Any]],
     models: list[CandidateModel] | None = None,
     client: LLMClient | None = None,
+    *,
+    existing_records: list[dict[str, Any]] | None = None,
+    on_record: Callable[[list[dict[str, Any]]], None] | None = None,
 ) -> list[dict[str, Any]]:
     """Execute benchmark questions against candidate models.
 
-    Errors are captured per question/model so the full batch can continue.
+    Successful existing records are preserved, while failed or missing records
+    are retried. Errors are captured per question/model so the batch continues.
     """
 
     selected_models = list_candidate_models() if models is None else models
     llm_client = client or LLMClient()
-    results: list[dict[str, Any]] = []
+    results = list(existing_records or [])
+    completed = {
+        _record_key(record)
+        for record in results
+        if record.get("status") == "success"
+    }
 
     for question in questions:
         messages = build_prompt_messages(question)
         for model in selected_models:
+            key = (question.get("question_id"), model.provider)
+            if key in completed:
+                continue
+
             try:
                 response = _generate_with_empty_retry(
                     model,
                     messages,
                     llm_client,
                 )
-                results.append(_response_to_record(question, model, response))
+                record = _response_to_record(question, model, response)
+                completed.add(key)
             except (LLMClientError, ValueError, RuntimeError, TypeError) as exc:
-                results.append(_error_to_record(question, model, exc))
+                record = _error_to_record(question, model, exc)
+
+            results = [result for result in results if _record_key(result) != key]
+            results.append(record)
+
+            if on_record is not None:
+                on_record(results)
 
     return results
+
+
+def _resolve_output_path(
+    output_path: str | Path | None,
+    benchmark_path: str | Path,
+) -> Path:
+    if output_path is not None:
+        return Path(output_path)
+
+    stem = Path(benchmark_path).stem
+    return DEFAULT_RESULTS_DIR / f"{stem}_responses.json"
+
+
+def load_results(path: str | Path) -> list[dict[str, Any]]:
+    """Load an existing results file for resuming a benchmark run."""
+
+    results_path = Path(path)
+    if not results_path.exists():
+        return []
+
+    with open(results_path, encoding="utf-8") as handle:
+        data = json.load(handle)
+
+    if not isinstance(data, list):
+        raise TypeError("Results file must contain a JSON list.")
+
+    if not all(isinstance(record, dict) for record in data):
+        raise TypeError("Every result record must be a JSON object.")
+
+    return data
 
 
 def save_results(
@@ -281,16 +337,19 @@ def save_results(
     *,
     benchmark_path: str | Path = DEFAULT_BENCHMARK_PATH,
 ) -> Path:
-    """Save benchmark run results as JSON and return the output path."""
+    """Atomically save benchmark run results as JSON and return the path."""
 
-    if output_path is None:
-        stem = Path(benchmark_path).stem
-        output_path = DEFAULT_RESULTS_DIR / f"{stem}_responses.json"
-
-    path = Path(output_path)
+    path = _resolve_output_path(output_path, benchmark_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(records, handle, ensure_ascii=False, indent=2)
+    temporary_path = path.with_name(f"{path.name}.tmp")
+
+    try:
+        with open(temporary_path, "w", encoding="utf-8") as handle:
+            json.dump(records, handle, ensure_ascii=False, indent=2)
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
 
     return path
 
@@ -301,9 +360,21 @@ def run_benchmark_file(
     models: list[CandidateModel] | None = None,
     client: LLMClient | None = None,
 ) -> tuple[list[dict[str, Any]], Path]:
-    """Load a benchmark file, run it, save results, and return records/path."""
+    """Load, resume, run, and incrementally save a benchmark file."""
 
     benchmark = load_benchmark(benchmark_path)
-    records = run_benchmark(benchmark["questions"], models=models, client=client)
-    saved_path = save_results(records, output_path, benchmark_path=benchmark_path)
+    saved_path = _resolve_output_path(output_path, benchmark_path)
+    existing_records = load_results(saved_path)
+
+    def persist(records: list[dict[str, Any]]) -> None:
+        save_results(records, saved_path)
+
+    records = run_benchmark(
+        benchmark["questions"],
+        models=models,
+        client=client,
+        existing_records=existing_records,
+        on_record=persist,
+    )
+    save_results(records, saved_path)
     return records, saved_path

@@ -9,7 +9,9 @@ import pytest
 from src.benchmark.runner import (
     build_prompt_messages,
     load_benchmark,
+    load_results,
     run_benchmark,
+    run_benchmark_file,
     save_results,
 )
 from src.models.candidate_models import CandidateModel, list_candidate_models
@@ -387,6 +389,138 @@ def test_run_benchmark_captures_error_and_continues(sample_questions, two_models
     assert success["response"] == "OK"
     # failing model was attempted first and batch continued
     assert len(client.calls) == 2
+
+
+def test_run_benchmark_skips_success_and_retries_errors(
+    sample_questions, two_models
+):
+    existing_records = [
+        {
+            "question_id": "q001",
+            "model": "model_a",
+            "response": "Existing answer",
+            "latency_s": 0.1,
+            "input_tokens": 1,
+            "output_tokens": 2,
+            "cost_usd": 0.0,
+            "status": "success",
+            "params": {},
+        },
+        {
+            "question_id": "q001",
+            "model": "model_b",
+            "response": "",
+            "latency_s": None,
+            "input_tokens": None,
+            "output_tokens": None,
+            "cost_usd": None,
+            "status": "error",
+            "error": "Previous failure",
+            "params": {},
+        },
+    ]
+    client = FakeClient()
+
+    records = run_benchmark(
+        [sample_questions[0]],
+        models=two_models,
+        client=client,
+        existing_records=existing_records,
+    )
+
+    assert len(client.calls) == 1
+    assert client.calls[0]["model"] == "provider/model-b"
+    assert len(records) == 2
+    by_model = {record["model"]: record for record in records}
+    assert by_model["model_a"]["response"] == "Existing answer"
+    assert by_model["model_b"]["status"] == "success"
+    assert by_model["model_b"]["response"] == "OK"
+
+
+def test_run_benchmark_file_skips_completed_records_across_sessions(
+    tmp_path, sample_questions, two_models
+):
+    benchmark_path = tmp_path / "benchmark.json"
+    benchmark_path.write_text(
+        json.dumps({"questions": [sample_questions[0]]}),
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "responses.json"
+    output_path.write_text(
+        json.dumps(
+            [
+                {
+                    "question_id": "q001",
+                    "model": "model_a",
+                    "response": "Already done",
+                    "latency_s": 0.1,
+                    "input_tokens": 1,
+                    "output_tokens": 2,
+                    "cost_usd": 0.0,
+                    "status": "success",
+                    "params": {},
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    client = FakeClient()
+
+    records, saved_path = run_benchmark_file(
+        benchmark_path,
+        output_path,
+        models=[two_models[0]],
+        client=client,
+    )
+
+    assert saved_path == output_path
+    assert client.calls == []
+    assert len(records) == 1
+    assert load_results(output_path)[0]["response"] == "Already done"
+
+
+def test_run_benchmark_file_saves_after_each_record(
+    tmp_path, sample_questions, two_models
+):
+    benchmark_path = tmp_path / "benchmark.json"
+    benchmark_path.write_text(
+        json.dumps({"questions": sample_questions}),
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "responses.json"
+
+    class ObservingClient:
+        def __init__(self):
+            self.saved_counts = []
+
+        def generate(self, **kwargs):
+            if output_path.exists():
+                self.saved_counts.append(len(load_results(output_path)))
+            else:
+                self.saved_counts.append(0)
+            return LLMResponse(
+                model=kwargs["model"],
+                content="OK",
+                latency_seconds=0.1,
+                prompt_tokens=1,
+                completion_tokens=2,
+                total_tokens=3,
+                cost_usd=0.0,
+            )
+
+    client = ObservingClient()
+
+    records, _ = run_benchmark_file(
+        benchmark_path,
+        output_path,
+        models=[two_models[0]],
+        client=client,
+    )
+
+    assert len(records) == 2
+    assert client.saved_counts == [0, 1]
+    assert len(load_results(output_path)) == 2
+    assert not (tmp_path / "responses.json.tmp").exists()
 
 
 def test_save_results_creates_parent_and_writes_json(tmp_path, sample_questions, two_models):
