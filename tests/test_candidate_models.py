@@ -14,32 +14,37 @@ def test_three_candidate_models_are_configured():
 
 
 @pytest.mark.parametrize(
-    ("provider", "expected_model", "expected_key"),
+    ("provider", "expected_model", "expected_key", "expected_max_tokens"),
     [
         (
             "groq",
             "groq/openai/gpt-oss-120b",
             "GROQ_API_KEY",
+            1024,
         ),
         (
             "zai",
             "zai/glm-4.5-flash",
             "ZAI_API_KEY",
+            4096,
         ),
         (
             "cohere",
             "cohere/command-r7b-12-2024",
             "COHERE_API_KEY",
+            1024,
         ),
     ],
 )
-def test_candidate_model_configuration(provider, expected_model, expected_key):
+def test_candidate_model_configuration(
+    provider, expected_model, expected_key, expected_max_tokens
+):
     model = get_candidate_model(provider)
 
     assert model.model_id == expected_model
     assert model.api_key_env == expected_key
     assert model.temperature == 0.0
-    assert model.max_tokens == 1024
+    assert model.max_tokens == expected_max_tokens
 
 
 def test_provider_name_is_case_insensitive():

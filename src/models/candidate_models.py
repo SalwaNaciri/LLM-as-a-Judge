@@ -13,6 +13,7 @@ class CandidateModel:
     api_key_env: str
     temperature: float | None = 0.0
     max_tokens: int = 1024
+    empty_retry_max_tokens: int | None = None
 
 
 CANDIDATE_MODELS: dict[str, CandidateModel] = {
@@ -29,6 +30,8 @@ CANDIDATE_MODELS: dict[str, CandidateModel] = {
         model_id="zai/glm-4.5-flash",
         api_key_env="ZAI_API_KEY",
         temperature=0.0,
+        max_tokens=4096,
+        empty_retry_max_tokens=8192,
     ),
     "cohere": CandidateModel(
         name="Cohere",

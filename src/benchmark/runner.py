@@ -16,6 +16,39 @@ from src.models.llm_client import LLMClient, LLMClientError, LLMResponse
 
 DEFAULT_BENCHMARK_PATH = Path("data/benchmark/benchmark.json")
 DEFAULT_RESULTS_DIR = Path("results/responses")
+DEFAULT_MAX_RETRY_TOKENS = 8192
+
+
+class EmptyResponseError(LLMClientError):
+    """Raised when a model still returns empty content after one retry."""
+
+    def __init__(self, response: LLMResponse):
+        super().__init__("The model returned empty content after retry.")
+        self.response = response
+
+
+def _sum_optional(values: list[int | float | None]) -> int | float | None:
+    present = [value for value in values if value is not None]
+    return sum(present) if present else None
+
+
+def _merge_responses(responses: list[LLMResponse]) -> LLMResponse:
+    last = responses[-1]
+    return LLMResponse(
+        model=last.model,
+        content=last.content,
+        latency_seconds=sum(response.latency_seconds for response in responses),
+        prompt_tokens=_sum_optional(
+            [response.prompt_tokens for response in responses]
+        ),
+        completion_tokens=_sum_optional(
+            [response.completion_tokens for response in responses]
+        ),
+        total_tokens=_sum_optional(
+            [response.total_tokens for response in responses]
+        ),
+        cost_usd=_sum_optional([response.cost_usd for response in responses]),
+    )
 
 
 def load_benchmark(path: str | Path = DEFAULT_BENCHMARK_PATH) -> dict[str, Any]:
@@ -132,33 +165,41 @@ def _error_to_record(
 ) -> dict[str, Any]:
     """Map a failed model execution to the benchmark result schema."""
 
+    response = getattr(error, "response", None)
+
     return {
         "question_id": question.get("question_id"),
         "model": model.provider,
         "response": "",
-        "latency_s": None,
-        "input_tokens": None,
-        "output_tokens": None,
-        "cost_usd": None,
+        "latency_s": response.latency_seconds if response is not None else None,
+        "input_tokens": response.prompt_tokens if response is not None else None,
+        "output_tokens": (
+            response.completion_tokens if response is not None else None
+        ),
+        "cost_usd": response.cost_usd if response is not None else None,
         "status": "error",
         "error": f"{type(error).__name__}: {error}",
         "params": _model_params(model),
     }
 
 
-def _generate_with_model(
+def _generate_once(
     model: CandidateModel,
     messages: list[dict[str, str]],
     client: LLMClient | None,
+    max_tokens: int,
+    num_retries: int = 2,
 ) -> LLMResponse:
-    """Generate a response for a model config.
-
-    Uses `generate_candidate()` for known configured providers. For custom model
-    objects (e.g. tests with fake clients), falls back to the injected client.
-    """
+    """Generate one response for a model config."""
 
     if model.provider in CANDIDATE_MODELS:
-        return generate_candidate(model.provider, messages, client=client)
+        return generate_candidate(
+            model.provider,
+            messages,
+            client=client,
+            max_tokens=max_tokens,
+            num_retries=num_retries,
+        )
 
     if client is None:
         raise ValueError(
@@ -169,9 +210,39 @@ def _generate_with_model(
         model=model.model_id,
         messages=messages,
         temperature=model.temperature,
-        max_tokens=model.max_tokens,
+        max_tokens=max_tokens,
         timeout=getattr(model, "timeout", 60.0),
+        num_retries=num_retries,
     )
+
+
+def _generate_with_empty_retry(
+    model: CandidateModel,
+    messages: list[dict[str, str]],
+    client: LLMClient | None,
+) -> LLMResponse:
+    """Generate a response, retrying once with a larger budget if empty."""
+
+    responses = [_generate_once(model, messages, client, model.max_tokens)]
+
+    if responses[0].content.strip():
+        return responses[0]
+
+    retry_max_tokens = model.empty_retry_max_tokens
+    if retry_max_tokens is None:
+        retry_max_tokens = min(
+            model.max_tokens * 4,
+            DEFAULT_MAX_RETRY_TOKENS,
+        )
+
+    if retry_max_tokens > model.max_tokens:
+        responses.append(
+            _generate_once(model, messages, client, retry_max_tokens)
+        )
+        if responses[-1].content.strip():
+            return _merge_responses(responses)
+
+    raise EmptyResponseError(_merge_responses(responses))
 
 
 def run_benchmark(
@@ -192,7 +263,11 @@ def run_benchmark(
         messages = build_prompt_messages(question)
         for model in selected_models:
             try:
-                response = _generate_with_model(model, messages, llm_client)
+                response = _generate_with_empty_retry(
+                    model,
+                    messages,
+                    llm_client,
+                )
                 results.append(_response_to_record(question, model, response))
             except (LLMClientError, ValueError, RuntimeError, TypeError) as exc:
                 results.append(_error_to_record(question, model, exc))

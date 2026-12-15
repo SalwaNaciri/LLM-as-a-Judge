@@ -44,6 +44,27 @@ class FakeClient:
         )
 
 
+class SequenceClient:
+    """Fake client that returns a predefined sequence of responses."""
+
+    def __init__(self, responses: list[LLMResponse]):
+        self.responses = responses
+        self.calls: list[dict] = []
+
+    def generate(self, **kwargs):
+        self.calls.append(kwargs)
+        response = self.responses[min(len(self.calls) - 1, len(self.responses) - 1)]
+        return LLMResponse(
+            model=kwargs["model"],
+            content=response.content,
+            latency_seconds=response.latency_seconds,
+            prompt_tokens=response.prompt_tokens,
+            completion_tokens=response.completion_tokens,
+            total_tokens=response.total_tokens,
+            cost_usd=response.cost_usd,
+        )
+
+
 class FailingClient:
     """Fake client that fails for a specific model id."""
 
@@ -238,6 +259,112 @@ def test_run_benchmark_maps_llm_response_fields(sample_questions, two_models):
     assert client.calls[0]["max_tokens"] == 128
     assert client.calls[0]["temperature"] == 0.0
     assert client.calls[0]["timeout"] == 60.0
+
+
+def test_run_benchmark_retries_empty_response_with_larger_budget(
+    sample_questions, two_models
+):
+    client = SequenceClient(
+        [
+            LLMResponse(
+                model="provider/model-a",
+                content="",
+                latency_seconds=0.5,
+                prompt_tokens=10,
+                completion_tokens=128,
+                total_tokens=138,
+                cost_usd=0.0001,
+            ),
+            LLMResponse(
+                model="provider/model-a",
+                content="Recovered answer",
+                latency_seconds=0.7,
+                prompt_tokens=10,
+                completion_tokens=20,
+                total_tokens=30,
+                cost_usd=0.0002,
+            ),
+        ]
+    )
+
+    records = run_benchmark(
+        [sample_questions[0]],
+        models=[two_models[0]],
+        client=client,
+    )
+    record = records[0]
+
+    assert record["status"] == "success"
+    assert record["response"] == "Recovered answer"
+    assert record["latency_s"] == pytest.approx(1.2)
+    assert record["input_tokens"] == 20
+    assert record["output_tokens"] == 148
+    assert record["cost_usd"] == pytest.approx(0.0003)
+    assert len(client.calls) == 2
+    assert client.calls[0]["max_tokens"] == 128
+    assert client.calls[1]["max_tokens"] == 512
+
+
+def test_run_benchmark_marks_persistent_empty_response_as_error(
+    sample_questions, two_models
+):
+    empty = LLMResponse(
+        model="provider/model-a",
+        content="   ",
+        latency_seconds=0.4,
+        prompt_tokens=10,
+        completion_tokens=128,
+        total_tokens=138,
+        cost_usd=0.0001,
+    )
+    client = SequenceClient([empty, empty])
+
+    records = run_benchmark(
+        [sample_questions[0]],
+        models=[two_models[0]],
+        client=client,
+    )
+    record = records[0]
+
+    assert record["status"] == "error"
+    assert "EmptyResponseError" in record["error"]
+    assert record["response"] == ""
+    assert record["latency_s"] == pytest.approx(0.8)
+    assert record["input_tokens"] == 20
+    assert record["output_tokens"] == 256
+    assert record["cost_usd"] == pytest.approx(0.0002)
+    assert len(client.calls) == 2
+
+
+def test_run_benchmark_record_keys_are_stable(sample_questions, two_models):
+    client = FailingClient(failing_model="provider/model-a")
+
+    records = run_benchmark([sample_questions[0]], models=two_models, client=client)
+    by_status = {record["status"]: record for record in records}
+
+    assert set(by_status["success"]) == {
+        "question_id",
+        "model",
+        "response",
+        "latency_s",
+        "input_tokens",
+        "output_tokens",
+        "cost_usd",
+        "status",
+        "params",
+    }
+    assert set(by_status["error"]) == {
+        "question_id",
+        "model",
+        "response",
+        "latency_s",
+        "input_tokens",
+        "output_tokens",
+        "cost_usd",
+        "status",
+        "error",
+        "params",
+    }
 
 
 def test_run_benchmark_captures_error_and_continues(sample_questions, two_models):
