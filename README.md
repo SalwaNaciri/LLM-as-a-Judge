@@ -109,6 +109,11 @@ Detailed progress is tracked in the [GitHub issues](https://github.com/SalwaN23/
 - Issues: to be created.
 - Status: Planned.
 
+## Runner documentation
+
+See `docs/runner.md` for benchmark commands, sampling, resume behavior, budgets,
+and free-tier warnings.
+
 ## Judge module documentation
 
 See `src/judge/README.md` for the judge module.
