@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
+import random
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -21,6 +24,7 @@ from litellm.exceptions import (
 from src.models.candidate_models import (
     CANDIDATE_MODELS,
     CandidateModel,
+    get_candidate_model,
     list_candidate_models,
 )
 from src.models.candidate_runner import generate_candidate
@@ -517,6 +521,76 @@ def load_results(path: str | Path) -> list[dict[str, Any]]:
     return data
 
 
+def stratified_sample(
+    questions: list[dict[str, Any]],
+    size: int,
+    seed: int = 42,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Select a deterministic sample balanced by language and question type."""
+
+    if size < 0:
+        raise ValueError("Sample size must be non-negative.")
+
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for question in questions:
+        key = (
+            str(question.get("language", "unknown")),
+            str(question.get("question_type", "unknown")),
+        )
+        groups.setdefault(key, []).append(question)
+
+    rng = random.Random(seed)
+    for group in groups.values():
+        rng.shuffle(group)
+
+    keys = sorted(groups)
+    positions = {key: 0 for key in keys}
+    selected: list[dict[str, Any]] = []
+    target = min(size, len(questions))
+
+    while len(selected) < target:
+        progressed = False
+        for key in keys:
+            if len(selected) >= target:
+                break
+            position = positions[key]
+            if position < len(groups[key]):
+                selected.append(groups[key][position])
+                positions[key] = position + 1
+                progressed = True
+        if not progressed:
+            break
+
+    manifest = {
+        "seed": seed,
+        "requested": size,
+        "selected": len(selected),
+        "strata": {
+            f"{language}/{question_type}": {
+                "available": len(groups[(language, question_type)]),
+                "selected": positions[(language, question_type)],
+            }
+            for language, question_type in keys
+        },
+        "question_ids": [question.get("question_id") for question in selected],
+    }
+
+    return selected, manifest
+
+
+def _write_json_atomic(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = path.with_name(f"{path.name}.tmp")
+
+    try:
+        with open(temporary_path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
+
+
 def save_results(
     records: list[dict[str, Any]],
     output_path: str | Path | None = None,
@@ -526,17 +600,7 @@ def save_results(
     """Atomically save benchmark run results as JSON and return the path."""
 
     path = _resolve_output_path(output_path, benchmark_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path = path.with_name(f"{path.name}.tmp")
-
-    try:
-        with open(temporary_path, "w", encoding="utf-8") as handle:
-            json.dump(records, handle, ensure_ascii=False, indent=2)
-        os.replace(temporary_path, path)
-    finally:
-        if temporary_path.exists():
-            temporary_path.unlink()
-
+    _write_json_atomic(path, records)
     return path
 
 
@@ -545,6 +609,8 @@ def run_benchmark_file(
     output_path: str | Path | None = None,
     models: list[CandidateModel] | None = None,
     client: LLMClient | None = None,
+    *,
+    max_total_calls: int | None = None,
 ) -> tuple[list[dict[str, Any]], Path]:
     """Load, resume, run, and incrementally save a benchmark file."""
 
@@ -561,6 +627,256 @@ def run_benchmark_file(
         client=client,
         existing_records=existing_records,
         on_record=persist,
+        max_total_calls=max_total_calls,
     )
     save_results(records, saved_path)
     return records, saved_path
+
+
+def _non_negative_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be an integer") from exc
+
+    if number < 0:
+        raise argparse.ArgumentTypeError("must be non-negative")
+
+    return number
+
+
+def _parse_models(value: str) -> list[CandidateModel]:
+    providers = [
+        provider.strip().lower()
+        for provider in value.split(",")
+        if provider.strip()
+    ]
+    if not providers:
+        raise ValueError("At least one model must be selected.")
+
+    models = []
+    seen = set()
+    for provider in providers:
+        if provider in seen:
+            continue
+        models.append(get_candidate_model(provider))
+        seen.add(provider)
+
+    return models
+
+
+def _completed_keys(records: list[dict[str, Any]]) -> set[tuple[Any, Any]]:
+    return {
+        _record_key(record)
+        for record in records
+        if record.get("status") == "success"
+    }
+
+
+def _print_plan(
+    benchmark_path: Path,
+    output_path: Path,
+    questions: list[dict[str, Any]],
+    models: list[CandidateModel],
+    completed: set[tuple[Any, Any]],
+) -> tuple[int, dict[str, int]]:
+    per_model = {
+        model.provider: sum(
+            1
+            for question in questions
+            if (question.get("question_id"), model.provider) not in completed
+        )
+        for model in models
+    }
+    pending = sum(per_model.values())
+    skipped = len(questions) * len(models) - pending
+
+    print(f"Benchmark: {benchmark_path}")
+    print(f"Output: {output_path}")
+    print(
+        f"Questions: {len(questions)} | Models: "
+        f"{', '.join(model.provider for model in models)} | "
+        f"Already completed: {skipped}"
+    )
+    print(f"Planned API calls: {pending}")
+    for model in models:
+        print(f"  {model.provider}: {per_model[model.provider]}")
+
+    cohere_calls = per_model.get("cohere", 0)
+    if cohere_calls:
+        print(
+            "WARNING: Cohere trial keys allow 20 RPM and 1,000 calls/month; "
+            f"planned Cohere calls: {cohere_calls}."
+        )
+        if cohere_calls > 1000:
+            print("WARNING: planned Cohere calls exceed the monthly trial limit.")
+
+    if per_model.get("zai", 0):
+        print(
+            "Z.AI: max_tokens=4096, with empty-response retries up to 8192 tokens."
+        )
+
+    return pending, per_model
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Run the candidate LLM benchmark with resume support."
+    )
+    parser.add_argument(
+        "--benchmark",
+        type=Path,
+        default=DEFAULT_BENCHMARK_PATH,
+        help="Benchmark JSON file.",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Results JSON file (default: results/responses/<benchmark>_responses.json).",
+    )
+    parser.add_argument(
+        "--models",
+        default=",".join(CANDIDATE_MODELS),
+        help="Comma-separated candidate providers.",
+    )
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--limit",
+        type=_non_negative_int,
+        default=None,
+        help="Use the first N questions.",
+    )
+    selection.add_argument(
+        "--sample",
+        type=_non_negative_int,
+        default=None,
+        help="Use a deterministic stratified sample of N questions.",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Sampling seed (default: 42).",
+    )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help="Sampling manifest path (default: <output>.manifest.json).",
+    )
+    parser.add_argument(
+        "--max-calls",
+        type=_non_negative_int,
+        default=None,
+        help="Global API call budget for this run.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the plan without making API calls.",
+    )
+    parser.add_argument(
+        "--real",
+        action="store_true",
+        help="Allow real API calls.",
+    )
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="Skip the typed confirmation.",
+    )
+    args = parser.parse_args(argv)
+
+    benchmark_path = Path(args.benchmark)
+    output_path = _resolve_output_path(args.output, benchmark_path)
+
+    try:
+        models = _parse_models(args.models)
+        benchmark = load_benchmark(benchmark_path)
+    except (OSError, TypeError, ValueError) as exc:
+        parser.error(str(exc))
+
+    questions = benchmark["questions"]
+    manifest = None
+
+    if args.sample is not None:
+        questions, manifest = stratified_sample(questions, args.sample, args.seed)
+        if args.sample > len(benchmark["questions"]):
+            print(
+                f"Warning: requested {args.sample} questions but only "
+                f"{len(benchmark['questions'])} are available."
+            )
+    elif args.limit is not None:
+        questions = questions[: args.limit]
+
+    if manifest is not None:
+        manifest_path = (
+            Path(args.manifest)
+            if args.manifest is not None
+            else output_path.with_name(f"{output_path.stem}.manifest.json")
+        )
+        _write_json_atomic(manifest_path, manifest)
+        print(f"Sample manifest: {manifest_path}")
+
+    completed = _completed_keys(load_results(output_path))
+    pending, _ = _print_plan(
+        benchmark_path,
+        output_path,
+        questions,
+        models,
+        completed,
+    )
+
+    if args.max_calls is not None and pending > args.max_calls:
+        print(
+            f"WARNING: {pending} calls are pending but --max-calls is "
+            f"{args.max_calls}; the run will stop at the limit."
+        )
+
+    if pending == 0:
+        print("Nothing to do: all selected records are already successful.")
+        return 0
+
+    if args.dry_run:
+        print("Dry run: no API calls made.")
+        return 0
+
+    if not args.real:
+        print(
+            "Refusing to make real API calls without --real. "
+            "Use --dry-run to preview.",
+            file=sys.stderr,
+        )
+        return 2
+
+    if not args.yes:
+        confirmation = input(
+            f"Type 'run' to send {pending} real API calls: "
+        ).strip()
+        if confirmation != "run":
+            print("Aborted: no API calls made.")
+            return 1
+
+    try:
+        records, saved_path = run_benchmark_file(
+            benchmark_path,
+            output_path,
+            models=models,
+            max_total_calls=args.max_calls,
+        )
+    except RunnerStopped as exc:
+        print(f"Run stopped: {exc}", file=sys.stderr)
+        return 3
+
+    success = sum(1 for record in records if record.get("status") == "success")
+    errors = sum(1 for record in records if record.get("status") == "error")
+    print(
+        f"Saved {len(records)} records to {saved_path} "
+        f"(success={success}, error={errors})."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
