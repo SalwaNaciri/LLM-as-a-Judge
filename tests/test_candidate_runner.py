@@ -1,5 +1,8 @@
 """Tests for the candidate model runner."""
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
 import pytest
 
 from src.models.candidate_runner import generate_candidate
@@ -88,6 +91,42 @@ def test_generate_candidate_forwards_extra_body(monkeypatch):
     )
 
     assert client.received_params["extra_body"] == thinking
+
+
+def test_extra_body_reaches_completion_kwargs(monkeypatch):
+    monkeypatch.setenv("ZAI_API_KEY", "test-key")
+    response = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(content="Test response")
+            )
+        ],
+        usage=SimpleNamespace(
+            prompt_tokens=1,
+            completion_tokens=1,
+            total_tokens=2,
+        ),
+    )
+    thinking = {"thinking": {"type": "disabled"}}
+
+    with (
+        patch(
+            "src.models.llm_client.completion",
+            return_value=response,
+        ) as mock_completion,
+        patch(
+            "src.models.llm_client.completion_cost",
+            return_value=0.0,
+        ),
+    ):
+        generate_candidate(
+            "zai",
+            [{"role": "user", "content": "Hello"}],
+            extra_body=thinking,
+        )
+
+    assert mock_completion.call_args.kwargs["extra_body"] == thinking
+    assert mock_completion.call_args.kwargs["timeout"] == 180.0
 
 
 def test_generate_candidate_allows_request_overrides(monkeypatch):
