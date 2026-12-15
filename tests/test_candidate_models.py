@@ -47,6 +47,13 @@ def test_candidate_model_configuration(
     assert model.max_tokens == expected_max_tokens
 
 
+def test_cohere_has_trial_rate_limit_interval():
+    model = get_candidate_model("cohere")
+
+    assert model.min_interval_s >= 3.2
+    assert model.max_calls is None
+
+
 def test_provider_name_is_case_insensitive():
     assert get_candidate_model("GROQ") == get_candidate_model("groq")
 

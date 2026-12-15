@@ -4,9 +4,19 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from litellm.exceptions import (
+    AuthenticationError,
+    BudgetExceededError,
+    PaymentRequiredError,
+    PermissionDeniedError,
+    RateLimitError,
+)
 
 from src.models.candidate_models import (
     CANDIDATE_MODELS,
@@ -27,6 +37,107 @@ class EmptyResponseError(LLMClientError):
     def __init__(self, response: LLMResponse):
         super().__init__("The model returned empty content after retry.")
         self.response = response
+
+
+class RunnerStopped(Exception):
+    """Raised when a fatal API error or a call budget stops the run."""
+
+
+class CallBudget:
+    """Track and enforce global and per-model API call budgets."""
+
+    def __init__(
+        self,
+        max_total_calls: int | None = None,
+        per_model: dict[str, int | None] | None = None,
+    ):
+        self.max_total_calls = max_total_calls
+        self.per_model = dict(per_model or {})
+        self.total_calls = 0
+        self.calls_by_model: dict[str, int] = {}
+
+    def check(self, provider: str) -> None:
+        if (
+            self.max_total_calls is not None
+            and self.total_calls >= self.max_total_calls
+        ):
+            raise RunnerStopped(
+                f"Global call budget exhausted ({self.total_calls}/"
+                f"{self.max_total_calls} calls)."
+            )
+
+        model_limit = self.per_model.get(provider)
+        model_calls = self.calls_by_model.get(provider, 0)
+        if model_limit is not None and model_calls >= model_limit:
+            raise RunnerStopped(
+                f"Call budget exhausted for model '{provider}' "
+                f"({model_calls}/{model_limit} calls)."
+            )
+
+    def record(self, provider: str) -> None:
+        self.total_calls += 1
+        self.calls_by_model[provider] = self.calls_by_model.get(provider, 0) + 1
+
+
+class ModelThrottle:
+    """Enforce a minimum interval between calls to the same model."""
+
+    def __init__(
+        self,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self.clock = clock
+        self.sleep = sleep
+        self.last_call_at: dict[str, float] = {}
+
+    def wait(self, provider: str, min_interval_s: float) -> None:
+        if min_interval_s <= 0:
+            return
+
+        now = self.clock()
+        last_call_at = self.last_call_at.get(provider)
+
+        if last_call_at is not None:
+            remaining = min_interval_s - (now - last_call_at)
+            if remaining > 0:
+                self.sleep(remaining)
+                now = self.clock()
+
+        self.last_call_at[provider] = now
+
+
+@dataclass
+class RunnerPolicy:
+    throttle: ModelThrottle
+    budget: CallBudget
+    max_retries: int = 3
+    base_backoff_s: float = 1.0
+    sleep: Callable[[float], None] = time.sleep
+
+
+FATAL_API_ERRORS = (
+    AuthenticationError,
+    PaymentRequiredError,
+    PermissionDeniedError,
+    BudgetExceededError,
+)
+
+
+def _iter_exception_chain(error: BaseException):
+    seen: set[int] = set()
+    current: BaseException | None = error
+
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        yield current
+        current = current.__cause__ or current.__context__
+
+
+def _caused_by(error: BaseException, error_types: tuple[type[BaseException], ...]) -> bool:
+    return any(
+        isinstance(link, error_types) for link in _iter_exception_chain(error)
+    )
 
 
 def _sum_optional(values: list[int | float | None]) -> int | float | None:
@@ -218,14 +329,65 @@ def _generate_once(
     )
 
 
+def _call_with_policy(
+    model: CandidateModel,
+    messages: list[dict[str, str]],
+    client: LLMClient | None,
+    max_tokens: int,
+    policy: RunnerPolicy,
+) -> LLMResponse:
+    """Call a model with throttling, retry, and budget policies."""
+
+    rate_limit_attempt = 0
+
+    while True:
+        policy.budget.check(model.provider)
+        policy.throttle.wait(model.provider, model.min_interval_s)
+        policy.budget.record(model.provider)
+
+        try:
+            return _generate_once(
+                model,
+                messages,
+                client,
+                max_tokens,
+                num_retries=0,
+            )
+        except LLMClientError as exc:
+            if _caused_by(exc, FATAL_API_ERRORS):
+                raise RunnerStopped(
+                    f"Fatal API error for model '{model.provider}': {exc}"
+                ) from exc
+
+            if (
+                _caused_by(exc, (RateLimitError,))
+                and rate_limit_attempt < policy.max_retries
+            ):
+                delay = policy.base_backoff_s * (2**rate_limit_attempt)
+                policy.sleep(delay)
+                rate_limit_attempt += 1
+                continue
+
+            raise
+
+
 def _generate_with_empty_retry(
     model: CandidateModel,
     messages: list[dict[str, str]],
     client: LLMClient | None,
+    policy: RunnerPolicy,
 ) -> LLMResponse:
     """Generate a response, retrying once with a larger budget if empty."""
 
-    responses = [_generate_once(model, messages, client, model.max_tokens)]
+    responses = [
+        _call_with_policy(
+            model,
+            messages,
+            client,
+            model.max_tokens,
+            policy,
+        )
+    ]
 
     if responses[0].content.strip():
         return responses[0]
@@ -239,7 +401,13 @@ def _generate_with_empty_retry(
 
     if retry_max_tokens > model.max_tokens:
         responses.append(
-            _generate_once(model, messages, client, retry_max_tokens)
+            _call_with_policy(
+                model,
+                messages,
+                client,
+                retry_max_tokens,
+                policy,
+            )
         )
         if responses[-1].content.strip():
             return _merge_responses(responses)
@@ -258,6 +426,11 @@ def run_benchmark(
     *,
     existing_records: list[dict[str, Any]] | None = None,
     on_record: Callable[[list[dict[str, Any]]], None] | None = None,
+    max_total_calls: int | None = None,
+    max_retries: int = 3,
+    base_backoff_s: float = 1.0,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[dict[str, Any]]:
     """Execute benchmark questions against candidate models.
 
@@ -273,6 +446,18 @@ def run_benchmark(
         for record in results
         if record.get("status") == "success"
     }
+    policy = RunnerPolicy(
+        throttle=ModelThrottle(clock=clock, sleep=sleep),
+        budget=CallBudget(
+            max_total_calls=max_total_calls,
+            per_model={
+                model.provider: model.max_calls for model in selected_models
+            },
+        ),
+        max_retries=max_retries,
+        base_backoff_s=base_backoff_s,
+        sleep=sleep,
+    )
 
     for question in questions:
         messages = build_prompt_messages(question)
@@ -286,6 +471,7 @@ def run_benchmark(
                     model,
                     messages,
                     llm_client,
+                    policy,
                 )
                 record = _response_to_record(question, model, response)
                 completed.add(key)

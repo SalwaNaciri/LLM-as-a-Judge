@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from litellm.exceptions import PaymentRequiredError, RateLimitError
 
 from src.benchmark.runner import (
+    RunnerStopped,
     build_prompt_messages,
     load_benchmark,
     load_results,
@@ -521,6 +523,133 @@ def test_run_benchmark_file_saves_after_each_record(
     assert client.saved_counts == [0, 1]
     assert len(load_results(output_path)) == 2
     assert not (tmp_path / "responses.json.tmp").exists()
+
+
+def test_run_benchmark_throttles_calls_per_model(sample_questions, two_models):
+    clock = {"now": 0.0}
+    sleeps = []
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+        clock["now"] += seconds
+
+    model = CandidateModel(
+        name="Throttled",
+        provider="throttled",
+        model_id="provider/throttled",
+        api_key_env="THROTTLED_API_KEY",
+        min_interval_s=3.2,
+    )
+
+    records = run_benchmark(
+        sample_questions,
+        models=[model],
+        client=FakeClient(),
+        clock=lambda: clock["now"],
+        sleep=fake_sleep,
+    )
+
+    assert len(records) == 2
+    assert sleeps == [pytest.approx(3.2)]
+
+
+def test_run_benchmark_backs_off_on_rate_limit(sample_questions, two_models):
+    class RateLimitedOnceClient:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                error = RateLimitError("slow down", "test", kwargs["model"])
+                raise LLMClientError("rate limited") from error
+            return LLMResponse(
+                model=kwargs["model"],
+                content="OK",
+                latency_seconds=0.1,
+                prompt_tokens=1,
+                completion_tokens=2,
+                total_tokens=3,
+                cost_usd=0.0,
+            )
+
+    client = RateLimitedOnceClient()
+    sleeps = []
+
+    records = run_benchmark(
+        [sample_questions[0]],
+        models=[two_models[0]],
+        client=client,
+        max_retries=2,
+        base_backoff_s=0.5,
+        sleep=sleeps.append,
+    )
+
+    assert records[0]["status"] == "success"
+    assert client.calls == 2
+    assert sleeps == [pytest.approx(0.5)]
+
+
+def test_run_benchmark_fails_fast_on_payment_required(
+    sample_questions, two_models
+):
+    class PaymentRequiredClient:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, **kwargs):
+            self.calls += 1
+            error = PaymentRequiredError(
+                "payment required",
+                kwargs["model"],
+                "test",
+            )
+            raise LLMClientError("payment required") from error
+
+    client = PaymentRequiredClient()
+
+    with pytest.raises(RunnerStopped, match="Fatal API error"):
+        run_benchmark(
+            [sample_questions[0]],
+            models=[two_models[0]],
+            client=client,
+        )
+
+    assert client.calls == 1
+
+
+def test_run_benchmark_stops_at_global_call_budget(
+    sample_questions, two_models
+):
+    saved_lengths = []
+
+    with pytest.raises(RunnerStopped, match="Global call budget"):
+        run_benchmark(
+            sample_questions,
+            models=[two_models[0]],
+            client=FakeClient(),
+            max_total_calls=1,
+            on_record=lambda records: saved_lengths.append(len(records)),
+        )
+
+    assert saved_lengths == [1]
+
+
+def test_run_benchmark_stops_at_model_call_budget(sample_questions):
+    limited_model = CandidateModel(
+        name="Limited",
+        provider="limited",
+        model_id="provider/limited",
+        api_key_env="LIMITED_API_KEY",
+        max_calls=1,
+    )
+
+    with pytest.raises(RunnerStopped, match="model 'limited'"):
+        run_benchmark(
+            sample_questions,
+            models=[limited_model],
+            client=FakeClient(),
+        )
 
 
 def test_save_results_creates_parent_and_writes_json(tmp_path, sample_questions, two_models):
