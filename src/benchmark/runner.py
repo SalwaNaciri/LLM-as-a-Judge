@@ -384,9 +384,13 @@ def _call_with_policy(
                     f"Fatal API error for model '{model.provider}': {exc}"
                 ) from exc
 
+            retry_limit = policy.max_retries
+            if _caused_by(exc, (Timeout,)):
+                retry_limit = min(retry_limit, 1)
+
             if (
                 _caused_by(exc, (RateLimitError, Timeout))
-                and transient_attempt < policy.max_retries
+                and transient_attempt < retry_limit
             ):
                 delay = policy.base_backoff_s * (2**transient_attempt)
                 policy.sleep(delay)

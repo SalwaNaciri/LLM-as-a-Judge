@@ -644,6 +644,46 @@ def test_timeout_is_retried_once_for_zai(
     assert client.calls[0]["timeout"] == 180.0
 
 
+def test_rate_limit_retry_applies_to_zai(
+    sample_questions, monkeypatch
+):
+    monkeypatch.setenv("ZAI_API_KEY", "test-key")
+
+    class RateLimitedOnceClient:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                error = RateLimitError("slow down", "test", kwargs["model"])
+                raise LLMClientError("rate limited") from error
+            return LLMResponse(
+                model=kwargs["model"],
+                content="OK",
+                latency_seconds=0.1,
+                prompt_tokens=1,
+                completion_tokens=2,
+                total_tokens=3,
+                cost_usd=0.0,
+            )
+
+    client = RateLimitedOnceClient()
+    sleeps = []
+
+    records = run_benchmark(
+        [sample_questions[0]],
+        models=[_zai_model()],
+        client=client,
+        base_backoff_s=0.5,
+        sleep=sleeps.append,
+    )
+
+    assert records[0]["status"] == "success"
+    assert client.calls == 2
+    assert sleeps == [pytest.approx(0.5)]
+
+
 def test_persistent_timeout_is_retried_at_most_once(
     sample_questions, monkeypatch
 ):
@@ -665,6 +705,7 @@ def test_persistent_timeout_is_retried_at_most_once(
         [sample_questions[0]],
         models=[_zai_model()],
         client=client,
+        max_retries=3,
         base_backoff_s=0.5,
         sleep=sleeps.append,
     )
