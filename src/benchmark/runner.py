@@ -615,11 +615,19 @@ def run_benchmark_file(
     models: list[CandidateModel] | None = None,
     client: LLMClient | None = None,
     *,
+    questions: list[dict[str, Any]] | None = None,
     max_total_calls: int | None = None,
 ) -> tuple[list[dict[str, Any]], Path]:
-    """Load, resume, run, and incrementally save a benchmark file."""
+    """Load, resume, run, and incrementally save a benchmark file.
+
+    When ``questions`` is provided it is the exact selection used by the caller,
+    so planning and execution cannot diverge.
+    """
 
     benchmark = load_benchmark(benchmark_path)
+    selected_questions = (
+        benchmark["questions"] if questions is None else list(questions)
+    )
     saved_path = _resolve_output_path(output_path, benchmark_path)
     existing_records = load_results(saved_path)
 
@@ -627,7 +635,7 @@ def run_benchmark_file(
         save_results(records, saved_path)
 
     records = run_benchmark(
-        benchmark["questions"],
+        selected_questions,
         models=models,
         client=client,
         existing_records=existing_records,
@@ -868,6 +876,7 @@ def main(argv: list[str] | None = None) -> int:
             benchmark_path,
             output_path,
             models=models,
+            questions=questions,
             max_total_calls=args.max_calls,
         )
     except RunnerStopped as exc:

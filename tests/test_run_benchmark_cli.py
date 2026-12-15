@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from src.benchmark.runner import main, save_results, stratified_sample
+from src.models.llm_client import LLMResponse
 
 
 def _question(question_id, language, question_type):
@@ -174,6 +175,56 @@ def test_cli_typed_confirmation_can_abort(
     assert "Aborted: no API calls made." in captured.out
 
 
+def test_cli_limit_runs_only_the_selected_questions(
+    benchmark_path, tmp_path, monkeypatch
+):
+    for env_var in ("GROQ_API_KEY", "ZAI_API_KEY", "COHERE_API_KEY"):
+        monkeypatch.setenv(env_var, "test-key")
+
+    calls = []
+
+    class FakeClient:
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            return LLMResponse(
+                model=kwargs["model"],
+                content="OK",
+                latency_seconds=0.1,
+                prompt_tokens=1,
+                completion_tokens=1,
+                total_tokens=2,
+                cost_usd=0.0,
+            )
+
+    monkeypatch.setattr("src.benchmark.runner.LLMClient", FakeClient)
+
+    output_path = tmp_path / "responses.json"
+    exit_code = main(
+        [
+            "--benchmark",
+            str(benchmark_path),
+            "--output",
+            str(output_path),
+            "--models",
+            "groq,zai,cohere",
+            "--limit",
+            "3",
+            "--real",
+            "--yes",
+        ]
+    )
+
+    records = json.loads(output_path.read_text(encoding="utf-8"))
+    assert exit_code == 0
+    assert len(records) == 9
+    assert {record["question_id"] for record in records} == {
+        "q001",
+        "q002",
+        "q003",
+    }
+    assert len(calls) == 9
+
+
 def test_cli_real_run_uses_resume_path(
     benchmark_path, tmp_path, monkeypatch, capsys
 ):
@@ -186,6 +237,7 @@ def test_cli_real_run_uses_resume_path(
         models=None,
         client=None,
         *,
+        questions=None,
         max_total_calls=None,
     ):
         calls.append(
@@ -193,6 +245,7 @@ def test_cli_real_run_uses_resume_path(
                 "benchmark_path": Path(benchmark_path),
                 "output_path": Path(output_path),
                 "models": models,
+                "questions": questions,
                 "max_total_calls": max_total_calls,
             }
         )
