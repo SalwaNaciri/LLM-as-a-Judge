@@ -331,7 +331,7 @@ def test_run_benchmark_marks_persistent_empty_response_as_error(
     record = records[0]
 
     assert record["status"] == "error"
-    assert "EmptyResponseError" in record["error"]
+    assert record["error"] == "EmptyResponse"
     assert record["response"] == ""
     assert record["latency_s"] == pytest.approx(0.8)
     assert record["input_tokens"] == 20

@@ -283,6 +283,11 @@ def _error_to_record(
     """Map a failed model execution to the benchmark result schema."""
 
     response = getattr(error, "response", None)
+    error_message = (
+        "EmptyResponse"
+        if isinstance(error, EmptyResponseError)
+        else f"{type(error).__name__}: {error}"
+    )
 
     return {
         "question_id": question.get("question_id"),
@@ -295,7 +300,7 @@ def _error_to_record(
         ),
         "cost_usd": response.cost_usd if response is not None else None,
         "status": "error",
-        "error": f"{type(error).__name__}: {error}",
+        "error": error_message,
         "params": _model_params(model),
     }
 
