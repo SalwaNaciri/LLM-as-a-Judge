@@ -13,9 +13,14 @@ from scripts.run_judge_real import (
     BudgetExceeded,
     FakeJudge,
     JudgeAuthError,
+    RateLimitStopped,
     _chunk_complete,
     _chunk_path,
+    _classify_429,
+    _extract_retry_after,
+    _parse_duration,
     _planned_calls,
+    _summary,
     main,
     prepare_subset,
     redact,
@@ -27,9 +32,28 @@ MODELS = ("a", "b", "c")
 
 
 class HttpError(Exception):
-    def __init__(self, code: int) -> None:
+    def __init__(
+        self,
+        code: int,
+        message: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.status_code = code
-        super().__init__(f"HTTP {code}")
+        self.headers = headers or {}
+        super().__init__(message or f"HTTP {code}")
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
 
 
 class CountingJudge(JudgeClient):
@@ -166,7 +190,9 @@ def test_dry_run_prints_exact_plan_and_makes_no_network_call(
     captured = capsys.readouterr().out
     assert code == 0
     assert "Planned calls: 108" in captured
-    assert "Calls used: 108/108" in captured
+    assert "Min interval: 0s" in captured
+    assert "Estimated duration: 108 x 0s = 0.0s (0.0 min)" in captured
+    assert "Calls made: 108 / planned 108 / 429 waits: 0" in captured
     assert "Dry run complete; no API call was made." in captured
     assert not out_dir.exists()
 
@@ -334,23 +360,27 @@ def test_completed_chunks_are_skipped_on_resume(tmp_path: Path) -> None:
     assert (out_dir / "evaluations" / "evaluations_judge_subset.json").is_file()
 
 
-def test_429_backoff_is_bounded_and_counted() -> None:
-    sleeps: list[float] = []
+def test_429_waits_are_bounded_and_do_not_consume_budget() -> None:
+    clock = FakeClock()
     inner = CountingJudge(HttpError(429))
     client = BudgetedJudgeClient(
         inner,
         max_calls=10,
         min_interval_s=0,
-        sleep=sleeps.append,
-        clock=lambda: 0.0,
+        max_429_waits=3,
+        sleep=clock.sleep,
+        clock=clock,
     )
 
-    with pytest.raises(HttpError):
+    with pytest.raises(RateLimitStopped) as info:
         client.complete("prompt")
 
-    assert sleeps == [5, 15, 45]
+    assert "rate-limit wait cap reached (3/3 waits)" in str(info.value)
+    assert clock.sleeps == [5, 15, 45]
     assert client.waits == 3
-    assert client.calls == 4
+    assert client.calls == 0
+    assert client.rate_limit_stopped
+    assert client.stopped
 
 
 @pytest.mark.parametrize("code", [401, 402, 403])
@@ -430,12 +460,23 @@ def test_real_run_proceeds_after_typed_run(
     monkeypatch.setattr("builtins.input", lambda *_: "run")
 
     real_budget = run_judge_real.BudgetedJudgeClient
+    captured: dict[str, float] = {}
 
-    def fast_budget(inner, *, max_calls, **kwargs):
+    def fast_budget(
+        inner,
+        *,
+        max_calls,
+        min_interval_s=0.0,
+        max_429_waits=20,
+        **kwargs,
+    ):
+        captured["min_interval_s"] = min_interval_s
+        captured["max_429_waits"] = max_429_waits
         return real_budget(
             inner,
             max_calls=max_calls,
             min_interval_s=0,
+            max_429_waits=max_429_waits,
             sleep=lambda _: None,
             clock=lambda: 0.0,
             **kwargs,
@@ -461,6 +502,8 @@ def test_real_run_proceeds_after_typed_run(
 
     assert code == 0
     assert (out_dir / "evaluations" / "evaluations_judge_subset.json").is_file()
+    assert captured["min_interval_s"] == 13.0
+    assert captured["max_429_waits"] == 20
 
 
 def test_budget_exceeded_stops_calls() -> None:
@@ -473,3 +516,239 @@ def test_budget_exceeded_stops_calls() -> None:
 
     assert inner.calls == 1
     assert client.exceeded
+
+
+def test_min_interval_is_applied_between_calls() -> None:
+    clock = FakeClock()
+    inner = CountingJudge()
+    client = BudgetedJudgeClient(
+        inner,
+        max_calls=3,
+        min_interval_s=13,
+        sleep=clock.sleep,
+        clock=clock,
+    )
+
+    client.complete("prompt")
+    client.complete("prompt")
+    client.complete("prompt")
+
+    assert clock.sleeps == [13.0, 13.0]
+    assert inner.calls == 3
+    assert client.calls == 3
+
+
+def test_429_wait_does_not_consume_budget() -> None:
+    class OnceThenOk(JudgeClient):
+        model = "fake"
+
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def complete(self, prompt: str, **params):
+            self.calls += 1
+            if self.calls == 1:
+                raise HttpError(429, "rate limit, retry after 0s")
+            return FakeJudge().complete(prompt, **params)
+
+    clock = FakeClock()
+    inner = OnceThenOk()
+    client = BudgetedJudgeClient(
+        inner,
+        max_calls=1,
+        min_interval_s=0,
+        sleep=clock.sleep,
+        clock=clock,
+    )
+
+    assert client.complete("prompt") == FakeJudge().complete("prompt")
+    assert inner.calls == 2
+    assert client.waits == 1
+    assert client.calls == 1
+    assert not client.exceeded
+
+
+def test_retry_after_header_is_respected() -> None:
+    clock = FakeClock()
+    inner = CountingJudge(HttpError(429, headers={"Retry-After": "7"}))
+    client = BudgetedJudgeClient(
+        inner,
+        max_calls=10,
+        min_interval_s=0,
+        max_429_waits=1,
+        sleep=clock.sleep,
+        clock=clock,
+    )
+
+    with pytest.raises(RateLimitStopped):
+        client.complete("prompt")
+
+    assert clock.sleeps == [7.0]
+
+
+def test_retry_after_message_is_respected() -> None:
+    clock = FakeClock()
+    inner = CountingJudge(HttpError(429, "Please try again in 12.5s"))
+    client = BudgetedJudgeClient(
+        inner,
+        max_calls=10,
+        min_interval_s=0,
+        max_429_waits=1,
+        sleep=clock.sleep,
+        clock=clock,
+    )
+
+    with pytest.raises(RateLimitStopped):
+        client.complete("prompt")
+
+    assert clock.sleeps == [12.5]
+
+
+@pytest.mark.parametrize(
+    ("message", "label"),
+    [
+        ("rate limit: tokens per day exceeded", "tokens per day"),
+        ("rate limit: requests per day exceeded", "requests per day"),
+        ("quota exceeded, per day", "unknown limit"),
+    ],
+)
+def test_daily_limit_stops_immediately(message: str, label: str) -> None:
+    clock = FakeClock()
+    inner = CountingJudge(HttpError(429, message))
+    client = BudgetedJudgeClient(
+        inner,
+        max_calls=10,
+        min_interval_s=0,
+        max_429_waits=5,
+        sleep=clock.sleep,
+        clock=clock,
+    )
+
+    with pytest.raises(RateLimitStopped) as info:
+        client.complete("prompt")
+
+    assert "daily limit reached" in str(info.value)
+    assert label in str(info.value)
+    assert client.daily_limit_hit
+    assert client.rate_limit_stopped
+    assert client.waits == 0
+    assert client.calls == 0
+    assert clock.sleeps == []
+
+
+def test_classify_429_marks_daily_limits() -> None:
+    assert _classify_429(HttpError(429, "tokens per day")) == ("tokens per day", True)
+    assert _classify_429(HttpError(429, "requests per minute")) == (
+        "requests per minute",
+        False,
+    )
+    assert _classify_429(HttpError(429)) == ("unknown limit", False)
+
+
+def test_parse_duration_and_retry_after_helpers() -> None:
+    assert _parse_duration("12.5s") == 12.5
+    assert _parse_duration("1m2s") == 62.0
+    assert _parse_duration("250ms") == 0.25
+    assert _parse_duration("7") == 7.0
+    assert _extract_retry_after(HttpError(429, "retry-after: 9s")) == 9.0
+    assert (
+        _extract_retry_after(HttpError(429, headers={"x-ratelimit-reset-tokens": "3s"}))
+        == 3.0
+    )
+
+
+def test_summary_reports_step_counts_and_redacts_errors(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out_dir = tmp_path / "out"
+    evaluations = [
+        {"question_id": "q001", "model": "a", "status": "success"},
+        {
+            "question_id": "q001",
+            "model": "b",
+            "status": "error",
+            "error": "api_key=SECRETVALUE 429",
+        },
+    ]
+    path = out_dir / "evaluations" / "evaluations_judge_subset.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(evaluations), encoding="utf-8")
+
+    budget = BudgetedJudgeClient(CountingJudge(), max_calls=5, min_interval_s=0)
+    _summary(out_dir, budget, planned_calls=5, steps=["score", "pairwise", "rank"])
+
+    captured = capsys.readouterr().out
+    assert "Calls made: 0 / planned 5 / 429 waits: 0" in captured
+    assert "Score: success=1 skipped=0 error=1 (records=2)" in captured
+    assert "Pairwise: not run (no records)" in captured
+    assert "Rank: not available (ranking was not produced)" in captured
+    assert "SECRETVALUE" not in captured
+
+
+def test_resume_after_rate_limit_stop_does_not_repeat_successes(
+    tmp_path: Path,
+) -> None:
+    responses_path, questions_path = write_fixture(tmp_path)
+    subset = prepare_subset(responses_path, questions_path, n=12, seed=42)
+    config = JudgeConfig(model="fake", max_retries=0)
+    out_dir = tmp_path / "out"
+
+    class SucceedsThen429(JudgeClient):
+        model = "fake"
+
+        def __init__(self, successes: int) -> None:
+            self.successes = successes
+            self.calls = 0
+
+        def complete(self, prompt: str, **params):
+            self.calls += 1
+            if self.successes > 0:
+                self.successes -= 1
+                return FakeJudge().complete(prompt, **params)
+            raise HttpError(429)
+
+    first = BudgetedJudgeClient(
+        SucceedsThen429(3),
+        max_calls=36,
+        min_interval_s=0,
+        max_429_waits=1,
+        sleep=lambda _: None,
+        clock=lambda: 0.0,
+    )
+    run_pipeline(
+        subset,
+        out_dir,
+        first,
+        first,
+        config,
+        steps=["score"],
+        planned_calls=36,
+    )
+
+    assert first.rate_limit_stopped
+    assert first.calls == 3
+    chunk = json.loads(
+        _chunk_path(out_dir, "evaluations", 1).read_text(encoding="utf-8")
+    )
+    assert any(record["status"] == "success" for record in chunk)
+    assert any(record["status"] == "error" for record in chunk)
+
+    second = BudgetedJudgeClient(CountingJudge(), max_calls=36, min_interval_s=0)
+    run_pipeline(
+        subset,
+        out_dir,
+        second,
+        second,
+        config,
+        steps=["score"],
+        planned_calls=36,
+    )
+
+    assert second.calls == 33
+    merged = json.loads(
+        (out_dir / "evaluations" / "evaluations_judge_subset.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert len(merged) == 36
+    assert {record["status"] for record in merged} == {"success"}

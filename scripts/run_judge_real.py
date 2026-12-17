@@ -39,7 +39,14 @@ DEFAULT_SEED = 42
 CHUNK_SIZE = 5
 MIN_ELIGIBLE = 12
 BACKOFF_SECONDS = (5, 15, 45)
-INCOMPLETE_MARKERS = ("budget exhausted", "authentication/authorization failed")
+DEFAULT_MIN_INTERVAL_S = 13.0
+DEFAULT_MAX_429_WAITS = 20
+INCOMPLETE_MARKERS = (
+    "budget exhausted",
+    "authentication/authorization failed",
+    "rate-limit wait cap reached",
+    "daily limit reached",
+)
 VALID_STEPS = ("score", "pairwise", "rank")
 
 _SECRET_PATTERNS = (
@@ -59,6 +66,10 @@ class JudgeAuthError(RuntimeError):
     def __init__(self, code: int) -> None:
         self.code = code
         super().__init__(f"judge authentication/authorization failed (HTTP {code})")
+
+
+class RateLimitStopped(RuntimeError):
+    """Raised when rate limiting requires stopping the run cleanly."""
 
 
 def redact(text: object) -> str:
@@ -86,6 +97,129 @@ def _status_code(exc: BaseException) -> int | None:
     return int(match.group(1)) if match else None
 
 
+_UNIT_SECONDS = {
+    "ms": 0.001,
+    "millisecond": 0.001,
+    "milliseconds": 0.001,
+    "s": 1.0,
+    "sec": 1.0,
+    "secs": 1.0,
+    "second": 1.0,
+    "seconds": 1.0,
+    "m": 60.0,
+    "min": 60.0,
+    "mins": 60.0,
+    "minute": 60.0,
+    "minutes": 60.0,
+    "h": 3600.0,
+    "hr": 3600.0,
+    "hrs": 3600.0,
+    "hour": 3600.0,
+    "hours": 3600.0,
+}
+_DURATION_COMPONENT = re.compile(
+    r"(\d+(?:\.\d+)?)\s*"
+    r"(ms|milliseconds?|seconds?|secs?|minutes?|mins?|hours?|hrs?|s|m|h)"
+    r"(?![a-z])",
+    re.IGNORECASE,
+)
+
+
+def _parse_duration(value: object) -> float | None:
+    """Parse a duration such as ``12.5s``, ``1m2s`` or a plain number of seconds."""
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        seconds = float(text)
+    except ValueError:
+        seconds = None
+    if seconds is not None:
+        if seconds > 1_000_000_000_000:
+            seconds /= 1000.0
+        if seconds > 1_000_000_000:
+            return max(0.0, seconds - time.time())
+        return seconds if seconds >= 0 else None
+
+    total = 0.0
+    found = False
+    for number, unit in _DURATION_COMPONENT.findall(text):
+        total += float(number) * _UNIT_SECONDS[unit.lower()]
+        found = True
+    return total if found else None
+
+
+def _header_values(exc: BaseException, names: Sequence[str]) -> list[object]:
+    sources = [getattr(exc, "headers", None)]
+    response = getattr(exc, "response", None)
+    if response is not None:
+        sources.append(getattr(response, "headers", None))
+
+    values: list[object] = []
+    for source in sources:
+        if source is None or not hasattr(source, "items"):
+            continue
+        try:
+            lowered = {str(key).lower(): value for key, value in source.items()}
+        except Exception:  # noqa: BLE001
+            lowered = None
+        if lowered is None:
+            continue
+        for name in names:
+            if name in lowered:
+                values.append(lowered[name])
+    return values
+
+
+def _extract_retry_after(exc: BaseException) -> float | None:
+    """Best-effort extraction of a Retry-After/reset delay, in seconds."""
+    candidates: list[float] = []
+    for value in _header_values(
+        exc,
+        (
+            "retry-after",
+            "x-ratelimit-reset-requests",
+            "x-ratelimit-reset-tokens",
+            "x-ratelimit-reset",
+            "x-rate-limit-reset",
+        ),
+    ):
+        parsed = _parse_duration(value)
+        if parsed is not None:
+            candidates.append(parsed)
+
+    message = str(exc)
+    patterns = (
+        re.compile(r"retry[- ]after[:\s]+([^\n;]+)", re.IGNORECASE),
+        re.compile(
+            r"(?:try again|retry|reset|wait)\s+(?:in|after)\s+([^\n;]+)",
+            re.IGNORECASE,
+        ),
+    )
+    for pattern in patterns:
+        for match in pattern.finditer(message):
+            parsed = _parse_duration(match.group(1))
+            if parsed is not None:
+                candidates.append(parsed)
+    return max(candidates) if candidates else None
+
+
+def _classify_429(exc: BaseException) -> tuple[str, bool]:
+    """Return (limit label, is_daily_limit) parsed from a 429 message."""
+    text = str(exc).lower()
+    if re.search(r"tokens?\s*(?:per|/)\s*day|\btpd\b", text):
+        return "tokens per day", True
+    if re.search(r"requests?\s*(?:per|/)\s*day|\brpd\b", text):
+        return "requests per day", True
+    if re.search(r"\b(?:per|a)\s+day\b|\bdaily\b", text):
+        return "unknown limit", True
+    if re.search(r"tokens?\s*(?:per|/)\s*minute|\btpm\b", text):
+        return "tokens per minute", False
+    if re.search(r"requests?\s*(?:per|/)\s*minute|\brpm\b", text):
+        return "requests per minute", False
+    return "unknown limit", False
+
+
 class BudgetedJudgeClient(JudgeClient):
     """Judge client wrapper that enforces a call budget and a simple throttle."""
 
@@ -95,18 +229,24 @@ class BudgetedJudgeClient(JudgeClient):
         *,
         max_calls: int,
         min_interval_s: float = 1.0,
+        max_429_waits: int = DEFAULT_MAX_429_WAITS,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.inner = inner
         self.max_calls = max_calls
         self.min_interval_s = min_interval_s
+        self.max_429_waits = max_429_waits
         self.sleep = sleep
         self.clock = clock
         self.calls = 0
         self.waits = 0
         self.exceeded = False
         self.fatal_error: BaseException | None = None
+        self.rate_limit_stopped = False
+        self.daily_limit_hit = False
+        self.limit_hit: str | None = None
+        self.stop_message: str | None = None
         self._last_call_at: float | None = None
 
     @property
@@ -116,6 +256,14 @@ class BudgetedJudgeClient(JudgeClient):
     @property
     def last_usage(self) -> dict[str, int] | None:
         return getattr(self.inner, "last_usage", None)
+
+    @property
+    def stopped(self) -> bool:
+        return (
+            self.exceeded
+            or self.fatal_error is not None
+            or self.rate_limit_stopped
+        )
 
     def _throttle(self) -> None:
         if self._last_call_at is None or self.min_interval_s <= 0:
@@ -129,30 +277,55 @@ class BudgetedJudgeClient(JudgeClient):
     def complete(self, prompt: str, **params: Any) -> str:
         if self.fatal_error is not None:
             raise JudgeAuthError(_status_code(self.fatal_error) or 0)
+        if self.rate_limit_stopped:
+            raise RateLimitStopped(self.stop_message or "rate limit stop")
         self._throttle()
-        waits = 0
+        fallback_index = 0
         while True:
             if self.calls >= self.max_calls:
                 self.exceeded = True
                 raise BudgetExceeded(
-                    f"budget exhausted: {self.calls}/{self.max_calls} calls used"
+                    f"budget exhausted: {self.calls}/{self.max_calls} calls made"
                 )
-            self.calls += 1
             try:
                 result = self.inner.complete(prompt, **params)
             except Exception as exc:
                 code = _status_code(exc)
                 if code in (401, 402, 403):
+                    self.calls += 1
+                    self._last_call_at = self.clock()
                     self.fatal_error = exc
                     raise JudgeAuthError(code) from exc
-                if code == 429 and waits < len(BACKOFF_SECONDS):
-                    delay = BACKOFF_SECONDS[waits]
-                    waits += 1
+                if code == 429:
+                    limit_label, is_daily = _classify_429(exc)
+                    self.limit_hit = limit_label
+                    if is_daily:
+                        self.daily_limit_hit = True
+                        self.rate_limit_stopped = True
+                        self.stop_message = (
+                            f"daily limit reached ({limit_label}); stopping"
+                        )
+                        raise RateLimitStopped(self.stop_message) from exc
+                    if self.waits >= self.max_429_waits:
+                        self.rate_limit_stopped = True
+                        self.stop_message = (
+                            "rate-limit wait cap reached "
+                            f"({self.waits}/{self.max_429_waits} waits); stopping"
+                        )
+                        raise RateLimitStopped(self.stop_message) from exc
                     self.waits += 1
+                    delay = _extract_retry_after(exc)
+                    if delay is None:
+                        index = min(fallback_index, len(BACKOFF_SECONDS) - 1)
+                        delay = BACKOFF_SECONDS[index]
+                        fallback_index += 1
                     self.sleep(delay)
-                    self._last_call_at = self.clock()
+                    self._throttle()
                     continue
+                self.calls += 1
+                self._last_call_at = self.clock()
                 raise
+            self.calls += 1
             self._last_call_at = self.clock()
             return result
 
@@ -642,7 +815,7 @@ def _pairwise_chunk(
                 if str(record.get("question_id")) == current_id
             ],
         )
-        if budget.exceeded or budget.fatal_error is not None:
+        if budget.stopped:
             break
 
 
@@ -685,7 +858,7 @@ def run_pipeline(
                 number=number,
                 budget=budget,
             )
-            if budget.exceeded or budget.fatal_error is not None:
+            if budget.stopped:
                 return
 
         if "pairwise" in steps:
@@ -699,10 +872,10 @@ def run_pipeline(
                 number=number,
                 budget=budget,
             )
-            if budget.exceeded or budget.fatal_error is not None:
+            if budget.stopped:
                 return
 
-    if budget.exceeded or budget.fatal_error is not None:
+    if budget.stopped:
         return
 
     if "score" in steps:
@@ -730,16 +903,87 @@ def run_pipeline(
         )
 
 
-def _counts(records: Sequence[dict[str, Any]]) -> dict[str, int]:
-    return dict(Counter(str(record.get("status")) for record in records))
+def _step_records(
+    out_dir: Path, kind: str, merged_name: str
+) -> list[dict[str, Any]]:
+    merged = out_dir / kind / merged_name
+    if merged.is_file():
+        data = _read_json(merged)
+        return data if isinstance(data, list) else []
+
+    records: list[dict[str, Any]] = []
+    directory = out_dir / "chunks" / kind
+    if directory.is_dir():
+        for path in sorted(directory.glob("chunk_*.json")):
+            records.extend(_load_chunk_records(path))
+    return records
 
 
-def _summary(out_dir: Path, budget: BudgetedJudgeClient, planned_calls: int) -> None:
+def _status_counts(records: Sequence[dict[str, Any]]) -> dict[str, int]:
+    counts = {"success": 0, "skipped": 0, "error": 0}
+    for record in records:
+        status = str(record.get("status"))
+        counts[status] = counts.get(status, 0) + 1
+    return counts
+
+
+def _first_error(records: Sequence[dict[str, Any]]) -> str | None:
+    for record in records:
+        error = record.get("error")
+        if not error:
+            continue
+        label = record.get("model")
+        if not label and record.get("pair"):
+            label = ",".join(str(item) for item in record["pair"])
+        location = f"{record.get('question_id')} {label or ''}".strip()
+        return f"{location}: {redact(error)}"
+    return None
+
+
+def _print_step_counts(
+    step: str, records: Sequence[dict[str, Any]]
+) -> None:
+    if not records:
+        print(f"{step}: not run (no records)")
+        return
+    counts = _status_counts(records)
+    print(
+        f"{step}: success={counts['success']} skipped={counts['skipped']} "
+        f"error={counts['error']} (records={len(records)})"
+    )
+    error = _first_error(records)
+    print(f"  first error: {error}" if error else "  first error: none")
+
+
+def _summary(
+    out_dir: Path,
+    budget: BudgetedJudgeClient,
+    planned_calls: int,
+    steps: Sequence[str],
+) -> None:
     print("-" * 70)
-    print(f"Calls used: {budget.calls}/{budget.max_calls} (planned {planned_calls})")
-    print(f"429 waits: {budget.waits}")
+    print(
+        f"Calls made: {budget.calls} / planned {planned_calls} / "
+        f"429 waits: {budget.waits}"
+    )
+    print(
+        f"Budget max calls: {budget.max_calls}; "
+        f"429 wait cap: {budget.max_429_waits}"
+    )
+    if budget.limit_hit is not None:
+        print(f"Limit hit: {budget.limit_hit}")
     if budget.exceeded:
         print("Budget exhausted; completed chunks were kept. Re-run to resume.")
+    if budget.daily_limit_hit:
+        print(
+            "Stopped: daily limit reached; completed chunks were kept. "
+            "Re-run to resume."
+        )
+    elif budget.rate_limit_stopped:
+        print(
+            "Stopped: rate-limit wait cap reached; completed chunks were kept. "
+            "Re-run to resume."
+        )
     if budget.fatal_error is not None:
         print(
             "Stopped on auth error: "
@@ -748,27 +992,34 @@ def _summary(out_dir: Path, budget: BudgetedJudgeClient, planned_calls: int) -> 
             f"{redact(budget.fatal_error)}"
         )
 
-    evaluation_path = out_dir / "evaluations" / "evaluations_judge_subset.json"
-    if evaluation_path.is_file():
-        evaluations = _read_json(evaluation_path)
-        print(f"Evaluations: {evaluation_path} {_counts(evaluations)}")
+    if "score" in steps:
+        _print_step_counts(
+            "Score",
+            _step_records(
+                out_dir, "evaluations", "evaluations_judge_subset.json"
+            ),
+        )
 
-    pairwise_path = out_dir / "pairwise" / "pairwise_judge_subset.json"
-    if pairwise_path.is_file():
-        comparisons = _read_json(pairwise_path)
-        print(f"Pairwise: {pairwise_path} {_counts(comparisons)}")
+    if "pairwise" in steps:
+        _print_step_counts(
+            "Pairwise",
+            _step_records(out_dir, "pairwise", "pairwise_judge_subset.json"),
+        )
 
-    ranking_path = out_dir / "rankings" / "ranking_judge_subset.json"
-    if ranking_path.is_file():
-        ranking = _read_json(ranking_path)
-        rows = ranking.get("ranking", []) if isinstance(ranking, dict) else []
-        print(f"Ranking: {ranking_path}")
-        for row in rows:
-            print(
-                f"  {row.get('rank')}. {row.get('model')} "
-                f"points={row.get('points')} wins={row.get('wins')} "
-                f"losses={row.get('losses')} ties={row.get('ties')}"
-            )
+    if "rank" in steps:
+        ranking_path = out_dir / "rankings" / "ranking_judge_subset.json"
+        if ranking_path.is_file():
+            ranking = _read_json(ranking_path)
+            rows = ranking.get("ranking", []) if isinstance(ranking, dict) else []
+            print(f"Rank: {ranking_path}")
+            for row in rows:
+                print(
+                    f"  {row.get('rank')}. {row.get('model')} "
+                    f"points={row.get('points')} wins={row.get('wins')} "
+                    f"losses={row.get('losses')} ties={row.get('ties')}"
+                )
+        else:
+            print("Rank: not available (ranking was not produced)")
 
 
 def _print_plan(
@@ -779,6 +1030,7 @@ def _print_plan(
     score_calls: int,
     pairwise_calls: int,
     max_calls: int,
+    min_interval: float,
     estimated_input: int,
     estimated_output: int,
     out_dir: Path,
@@ -807,6 +1059,12 @@ def _print_plan(
         f"(score {score_calls} + pairwise {pairwise_calls})"
     )
     print(f"Budget max calls: {max_calls}")
+    print(f"Min interval: {min_interval:g}s")
+    duration = planned_calls * min_interval
+    print(
+        f"Estimated duration: {planned_calls} x {min_interval:g}s = "
+        f"{duration:.1f}s ({duration / 60:.1f} min)"
+    )
     print(
         f"Estimated input tokens: ~{estimated_input}; "
         f"max output tokens: <= {estimated_output}"
@@ -846,6 +1104,24 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Call budget; defaults to the exact planned number of calls.",
+    )
+    parser.add_argument(
+        "--min-interval",
+        type=float,
+        default=None,
+        help=(
+            "Minimum seconds between judge calls. Defaults to "
+            f"{DEFAULT_MIN_INTERVAL_S:g}s for --real and 0 otherwise."
+        ),
+    )
+    parser.add_argument(
+        "--max-429-waits",
+        type=int,
+        default=DEFAULT_MAX_429_WAITS,
+        help=(
+            "Maximum 429 waits before stopping; 429 waits do not consume "
+            f"the call budget. Default: {DEFAULT_MAX_429_WAITS}."
+        ),
     )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--real", action="store_true")
@@ -897,6 +1173,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     max_calls = planned_calls if args.max_calls is None else args.max_calls
     if max_calls < 0:
         parser.error("--max-calls must be >= 0")
+    if args.max_429_waits < 0:
+        parser.error("--max-429-waits must be >= 0")
+
+    if args.min_interval is None:
+        min_interval = DEFAULT_MIN_INTERVAL_S if args.real else 0.0
+    else:
+        min_interval = args.min_interval
+    if min_interval < 0:
+        parser.error("--min-interval must be >= 0")
 
     judge_model = os.getenv("JUDGE_MODEL") or "unknown"
     config = JudgeConfig(model=judge_model, temperature=0.0, max_tokens=1024, max_retries=0)
@@ -911,6 +1196,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         score_calls=score_calls,
         pairwise_calls=pairwise_calls,
         max_calls=max_calls,
+        min_interval=min_interval,
         estimated_input=estimated_input,
         estimated_output=estimated_output,
         out_dir=args.out_dir,
@@ -921,7 +1207,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         with tempfile.TemporaryDirectory(prefix="judge-dry-run-") as temporary:
             dry_dir = Path(temporary)
             budget = BudgetedJudgeClient(
-                FakeJudge(), max_calls=max_calls, min_interval_s=0
+                FakeJudge(),
+                max_calls=max_calls,
+                min_interval_s=0,
+                max_429_waits=args.max_429_waits,
             )
             run_pipeline(
                 subset,
@@ -932,7 +1221,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 steps=steps,
                 planned_calls=planned_calls,
             )
-            _summary(dry_dir, budget, planned_calls)
+            _summary(dry_dir, budget, planned_calls, steps)
         print("Dry run complete; no API call was made.")
         return 0
 
@@ -956,7 +1245,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_tokens=1024,
         max_retries=0,
     )
-    budget = BudgetedJudgeClient(real_client, max_calls=max_calls)
+    budget = BudgetedJudgeClient(
+        real_client,
+        max_calls=max_calls,
+        min_interval_s=min_interval,
+        max_429_waits=args.max_429_waits,
+    )
 
     if not args.yes:
         try:
@@ -985,7 +1279,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Error: {type(exc).__name__}: {redact(exc)}")
         return 1
 
-    _summary(args.out_dir, budget, planned_calls)
+    _summary(args.out_dir, budget, planned_calls, steps)
     return 0
 
 
