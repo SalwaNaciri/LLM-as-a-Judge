@@ -44,6 +44,13 @@ class LiteLLMJudgeClient(JudgeClient):
         self.completion_fn = completion_fn
         self.timeout = timeout
         self.num_retries = num_retries
+        self.reasoning_effort = os.getenv("JUDGE_REASONING_EFFORT") or None
+        self.json_mode = (os.getenv("JUDGE_JSON_MODE") or "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
         self.last_usage: dict[str, int] | None = None
 
     def complete(self, prompt: str, **params: Any) -> str:
@@ -57,14 +64,20 @@ class LiteLLMJudgeClient(JudgeClient):
             completion = litellm.completion
 
         self.last_usage = None
-        response = completion(
-            model=self.model,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=params.get("temperature"),
-            max_tokens=params.get("max_tokens"),
-            timeout=self.timeout,
-            num_retries=self.num_retries,
-        )
+        request: dict[str, Any] = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": params.get("temperature"),
+            "max_tokens": params.get("max_tokens"),
+            "timeout": self.timeout,
+            "num_retries": self.num_retries,
+        }
+        if self.reasoning_effort:
+            request["reasoning_effort"] = self.reasoning_effort
+        if self.json_mode:
+            request["response_format"] = {"type": "json_object"}
+
+        response = completion(**request)
 
         usage = getattr(response, "usage", None)
         if usage is not None:
