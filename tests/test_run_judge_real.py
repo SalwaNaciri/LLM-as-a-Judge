@@ -21,6 +21,7 @@ from scripts.run_judge_real import (
     _parse_duration,
     _planned_calls,
     _summary,
+    _write_subset,
     main,
     prepare_subset,
     redact,
@@ -752,3 +753,139 @@ def test_resume_after_rate_limit_stop_does_not_repeat_successes(
     )
     assert len(merged) == 36
     assert {record["status"] for record in merged} == {"success"}
+
+
+def test_question_ids_selects_explicit_ids_and_records_manual_manifest(
+    tmp_path: Path,
+) -> None:
+    responses_path, questions_path = write_fixture(tmp_path)
+    subset = prepare_subset(
+        responses_path,
+        questions_path,
+        n=12,
+        seed=42,
+        question_ids=["q003", "q001"],
+    )
+
+    assert subset["selected"] == ["q003", "q001"]
+    assert subset["selection_rule"] == "manual"
+    assert subset["seed"] is None
+    assert subset["n"] == 2
+    assert _planned_calls(
+        subset["selected"], subset["models"], ["score", "pairwise", "rank"]
+    ) == (6, 12, 18)
+
+    out_dir = tmp_path / "out"
+    config = JudgeConfig(model="fake", max_retries=0)
+    _write_subset(
+        subset,
+        out_dir,
+        steps=["score", "pairwise", "rank"],
+        planned_calls=18,
+        config=config,
+    )
+    manifest = json.loads(
+        (out_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["selection_rule"] == "manual"
+    assert manifest["selected_question_ids"] == ["q003", "q001"]
+    assert manifest["seed"] is None
+    assert [entry["question_id"] for entry in manifest["selected"]] == [
+        "q003",
+        "q001",
+    ]
+
+
+def test_seeded_selection_records_selection_rule_in_manifest(
+    tmp_path: Path,
+) -> None:
+    responses_path, questions_path = write_fixture(tmp_path, count=30)
+    subset = prepare_subset(
+        responses_path, questions_path, n=20, seed=42
+    )
+    assert subset["selection_rule"] == "seeded random"
+
+    out_dir = tmp_path / "out"
+    config = JudgeConfig(model="fake", max_retries=0)
+    _write_subset(
+        subset,
+        out_dir,
+        steps=["score"],
+        planned_calls=60,
+        config=config,
+    )
+    manifest = json.loads(
+        (out_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["selection_rule"] == "seeded random"
+    assert manifest["selected_question_ids"] == subset["selected"]
+    assert manifest["seed"] == 42
+    assert manifest["requested_n"] == 20
+
+
+def test_question_ids_rejects_ineligible_id(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    responses_path, questions_path = write_fixture(tmp_path)
+    records = json.loads(responses_path.read_text(encoding="utf-8"))
+    for record in records:
+        if record["question_id"] == "q002" and record["model"] == "b":
+            record["status"] = "error"
+    responses_path.write_text(json.dumps(records), encoding="utf-8")
+
+    code = main(
+        [
+            "--responses",
+            str(responses_path),
+            "--questions",
+            str(questions_path),
+            "--n",
+            "12",
+            "--out-dir",
+            str(tmp_path / "out"),
+            "--question-ids",
+            "q001,q002",
+            "--dry-run",
+        ]
+    )
+
+    captured = capsys.readouterr().out
+    assert code == 1
+    assert (
+        "ineligible question ids (not all models succeeded with "
+        "non-empty answers): q002" in captured
+    )
+    assert not (tmp_path / "out").exists()
+
+
+def test_question_ids_dry_run_prints_plan_and_overrides_n_and_seed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    responses_path, questions_path = write_fixture(tmp_path)
+
+    code = main(
+        [
+            "--responses",
+            str(responses_path),
+            "--questions",
+            str(questions_path),
+            "--n",
+            "12",
+            "--seed",
+            "42",
+            "--question-ids",
+            "q003,q001",
+            "--out-dir",
+            str(tmp_path / "out"),
+            "--dry-run",
+        ]
+    )
+
+    captured = capsys.readouterr().out
+    assert code == 0
+    assert "Selected questions: 2 (q003, q001)" in captured
+    assert "Selection rule: manual" in captured
+    assert "Seed: overridden by --question-ids" in captured
+    assert "Planned calls: 18 (score 6 + pairwise 12)" in captured
+    assert "Calls made: 18 / planned 18 / 429 waits: 0" in captured
+    assert "Dry run complete; no API call was made." in captured

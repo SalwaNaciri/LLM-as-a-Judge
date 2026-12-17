@@ -382,6 +382,7 @@ def prepare_subset(
     *,
     n: int,
     seed: int,
+    question_ids: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Load candidate answers and select a deterministic eligible subset."""
     responses = _read_json(responses_path)
@@ -412,7 +413,24 @@ def prepare_subset(
         ):
             eligible.append(question_id)
 
-    selected = _select_questions(eligible, questions_map, n=n, seed=seed)
+    eligible_set = set(eligible)
+    if question_ids is not None:
+        ineligible = [qid for qid in question_ids if qid not in eligible_set]
+        if ineligible:
+            raise ValueError(
+                "ineligible question ids (not all models succeeded with "
+                f"non-empty answers): {', '.join(ineligible)}"
+            )
+        selected = list(question_ids)
+        selection_rule = "manual"
+        effective_n: int | None = len(selected)
+        effective_seed: int | None = None
+    else:
+        selected = _select_questions(eligible, questions_map, n=n, seed=seed)
+        selection_rule = "seeded random"
+        effective_n = n
+        effective_seed = seed
+
     selected_set = set(selected)
     subset_records = [
         record
@@ -433,8 +451,9 @@ def prepare_subset(
         "selected": selected,
         "selected_set": selected_set,
         "subset_records": subset_records,
-        "seed": seed,
-        "n": n,
+        "seed": effective_seed,
+        "n": effective_n,
+        "selection_rule": selection_rule,
     }
 
 
@@ -575,6 +594,8 @@ def _write_subset(
         "questions_source": str(subset["questions_path"]),
         "seed": subset["seed"],
         "requested_n": subset["n"],
+        "selection_rule": subset["selection_rule"],
+        "selected_question_ids": list(subset["selected"]),
         "eligible_count": len(subset["eligible"]),
         "selected_count": len(subset["selected"]),
         "models": subset["models"],
@@ -1049,6 +1070,9 @@ def _print_plan(
     print(f"Questions: {subset['questions_path']}")
     print(f"Eligible questions: {len(subset['eligible'])}")
     print(f"Selected questions: {len(selected)} ({', '.join(selected)})")
+    print(f"Selection rule: {subset['selection_rule']}")
+    if subset["selection_rule"] == "manual":
+        print("Seed: overridden by --question-ids")
     print(f"Models: {', '.join(subset['models'])}")
     print(f"Languages: {dict(languages)}")
     print(f"Question types: {dict(question_types)}")
@@ -1085,6 +1109,24 @@ def _parse_steps(value: str) -> list[str]:
     return steps
 
 
+def _parse_question_ids(value: str | None) -> list[str] | None:
+    if value is None:
+        return None
+    question_ids = [part.strip() for part in value.split(",")]
+    if not question_ids or any(not question_id for question_id in question_ids):
+        raise ValueError("question ids must be a non-empty comma-separated list")
+    duplicates = sorted(
+        {
+            question_id
+            for question_id in question_ids
+            if question_ids.count(question_id) > 1
+        }
+    )
+    if duplicates:
+        raise ValueError(f"duplicate question ids: {', '.join(duplicates)}")
+    return question_ids
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Run the LLM judge on a reproducible subset of real answers."
@@ -1093,6 +1135,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--questions", type=Path, default=DEFAULT_QUESTIONS)
     parser.add_argument("--n", type=int, default=DEFAULT_N)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    parser.add_argument(
+        "--question-ids",
+        default=None,
+        help=(
+            "Comma-separated question ids to evaluate; overrides --n and --seed. "
+            "All ids must be eligible."
+        ),
+    )
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     parser.add_argument(
         "--steps",
@@ -1135,7 +1185,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.dry_run and args.real:
         parser.error("--dry-run and --real are mutually exclusive")
-    if args.n <= 0:
+
+    try:
+        question_ids = _parse_question_ids(args.question_ids)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if question_ids is None and args.n <= 0:
         parser.error("--n must be positive")
 
     try:
@@ -1154,12 +1209,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.questions,
             n=args.n,
             seed=args.seed,
+            question_ids=question_ids,
         )
     except Exception as exc:  # noqa: BLE001
         print(f"Error: {type(exc).__name__}: {redact(exc)}")
         return 1
 
-    if len(subset["eligible"]) < MIN_ELIGIBLE:
+    if question_ids is None and len(subset["eligible"]) < MIN_ELIGIBLE:
         print(
             f"Only {len(subset['eligible'])} eligible questions; "
             f"at least {MIN_ELIGIBLE} are required. Propose a smaller run "
