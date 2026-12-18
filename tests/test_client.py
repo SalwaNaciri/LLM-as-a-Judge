@@ -73,3 +73,31 @@ def test_last_usage_is_recorded() -> None:
         "output_tokens": 8,
         "total_tokens": 20,
     }
+
+
+def test_optional_judge_env_flags_are_absent_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("JUDGE_REASONING_EFFORT", raising=False)
+    monkeypatch.delenv("JUDGE_JSON_MODE", raising=False)
+    fake = RecordingCompletion(make_response("ok"))
+    client = LiteLLMJudgeClient(model="judge-test", completion_fn=fake)
+
+    client.complete("Prompt de test", temperature=0.0, max_tokens=64)
+
+    assert "reasoning_effort" not in fake.calls[0]
+    assert "response_format" not in fake.calls[0]
+
+
+def test_optional_judge_env_flags_are_forwarded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JUDGE_REASONING_EFFORT", "none")
+    monkeypatch.setenv("JUDGE_JSON_MODE", "1")
+    fake = RecordingCompletion(make_response("ok"))
+    client = LiteLLMJudgeClient(model="judge-test", completion_fn=fake)
+
+    client.complete("Prompt de test", temperature=0.0, max_tokens=64)
+
+    assert fake.calls[0]["reasoning_effort"] == "none"
+    assert fake.calls[0]["response_format"] == {"type": "json_object"}

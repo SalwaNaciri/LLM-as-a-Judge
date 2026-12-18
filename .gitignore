@@ -253,3 +253,14 @@ data/processed/
 data/sample/*.jsonl
 
 !data/sample/benchmark_dataset.jsonl
+
+# Generated results (keep tracked samples and judge-run manifests)
+results/**
+!results/responses/
+!results/responses/sample_responses.json
+!results/human_ratings/
+!results/human_ratings/sample_manifest.json
+!results/judge_runs/
+!results/judge_runs/**/
+!results/judge_runs/.gitkeep
+!results/judge_runs/**/manifest.json
