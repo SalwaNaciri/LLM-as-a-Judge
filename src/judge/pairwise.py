@@ -7,6 +7,7 @@ bias. Pour chaque comparaison, on enregistre la position réelle de chaque
 modèle afin de pouvoir interpréter le résultat sans ambiguïté.
 """
 
+import csv
 import json
 import random
 from collections.abc import Sequence
@@ -19,6 +20,7 @@ from .evaluator import (
     JudgeConfig,
     JudgeResponseError,
     _extract_json_object,
+    _load_json,
     _questions_by_id,
 )
 from .prompts import PAIRWISE_PROMPT_VERSION, build_pairwise_prompt
@@ -299,53 +301,173 @@ def run_pairwise(
     return comparisons
 
 
+def _winner_of(comparison: dict[str, Any]) -> str:
+    """Retourne le gagnant d'une comparaison réussie ("tie" ou nom de modèle)."""
+    winner_model = comparison.get("winner_model")
+    if winner_model:
+        return winner_model
+    winner_position = comparison.get("winner_position")
+    if winner_position == "tie":
+        return "tie"
+    if winner_position is not None:
+        model = (comparison.get("positions") or {}).get(winner_position)
+        if model:
+            return model
+    return "tie"
+
+
+def _comparison_outcomes(
+    comparisons: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Réduit chaque paire (question, modèles) à UN seul verdict.
+
+    Les deux exécutions d'une même paire (ordre normal et ordre inversé) ne
+    comptent donc qu'une seule fois. Règles :
+    - les deux réussissent et désignent le même gagnant -> ce verdict ;
+    - les deux réussissent mais divergent (position bias) -> égalité, marquée
+      `inconsistent=True` ;
+    - une seule réussit -> ce verdict, marqué `kind="single_run"` ;
+    - aucune ne réussit -> la paire est ignorée.
+
+    Chaque résultat contient `models` (paire triée), `winner` ("tie" ou nom de
+    modèle), `kind` ("agreement", "inconsistent" ou "single_run") et
+    `inconsistent`.
+    """
+    groups: dict[tuple[str, tuple[str, str]], dict[str, list[dict[str, Any]]]] = {}
+    for comparison in comparisons:
+        if comparison.get("status") != "success":
+            continue
+        pair = comparison.get("pair") or list(
+            (comparison.get("positions") or {}).keys()
+        )
+        if len(pair) != 2:
+            continue
+        key = (str(comparison.get("question_id")), tuple(sorted(pair)))
+        slot = "reversed" if comparison.get("reversed") else "normal"
+        groups.setdefault(key, {"normal": [], "reversed": []})[slot].append(
+            comparison
+        )
+
+    outcomes: list[dict[str, Any]] = []
+    for (_, pair), runs in groups.items():
+        normal = runs["normal"][0] if runs["normal"] else None
+        inverted = runs["reversed"][0] if runs["reversed"] else None
+
+        if normal is not None and inverted is not None:
+            normal_winner = _winner_of(normal)
+            inverted_winner = _winner_of(inverted)
+            if normal_winner == inverted_winner:
+                winner = normal_winner
+                kind = "agreement"
+                inconsistent = False
+            else:
+                winner = "tie"
+                kind = "inconsistent"
+                inconsistent = True
+        elif normal is not None or inverted is not None:
+            winner = _winner_of(normal if normal is not None else inverted)
+            kind = "single_run"
+            inconsistent = False
+        else:
+            continue
+
+        outcomes.append(
+            {
+                "models": list(pair),
+                "winner": winner,
+                "kind": kind,
+                "inconsistent": inconsistent,
+            }
+        )
+
+    return outcomes
+
+
+def _head_to_head(
+    comparisons: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Construit une petite table tête-à-tête à partir des verdicts uniques."""
+    table: dict[tuple[str, str], dict[str, Any]] = {}
+    for outcome in _comparison_outcomes(comparisons):
+        model_1, model_2 = outcome["models"]
+        row = table.setdefault(
+            (model_1, model_2),
+            {
+                "model_a": model_1,
+                "model_b": model_2,
+                "model_a_wins": 0,
+                "model_b_wins": 0,
+                "ties": 0,
+                "inconsistent": 0,
+            },
+        )
+        winner = outcome["winner"]
+        if winner == "tie":
+            row["ties"] += 1
+        elif winner == model_1:
+            row["model_a_wins"] += 1
+        else:
+            row["model_b_wins"] += 1
+        if outcome["inconsistent"]:
+            row["inconsistent"] += 1
+
+    rows = list(table.values())
+    for row in rows:
+        row["comparisons"] = (
+            row["model_a_wins"] + row["model_b_wins"] + row["ties"]
+        )
+    rows.sort(key=lambda row: (row["model_a"], row["model_b"]))
+    return rows
+
+
 def rank_models(
     comparisons: Sequence[dict[str, Any]], models: Sequence[str] | None = None
 ) -> list[dict[str, Any]]:
     """Classe les modèles par victoires, puis défaites, puis égalités.
 
-    Seules les comparaisons réussies (status="success") sont comptées.
-    `points` vaut 1 par victoire et 0.5 par égalité. Les modèles fournis
-    mais sans comparaison apparaissent avec des compteurs à zéro.
+    Chaque paire (question, modèles) ne compte qu'une fois, même si elle a été
+    évaluée dans les deux ordres : les exécutions normales et inversées sont
+    fusionnées par `_comparison_outcomes`. Un désaccord entre les deux ordres
+    compte comme une égalité et incrémente `inconsistent_comparisons`.
+
+    `points` vaut 1 par victoire et 0.5 par égalité. Les modèles fournis mais
+    sans comparaison apparaissent avec des compteurs à zéro. Le classement est
+    déterministe (victoires, puis défaites, puis égalités, puis nom).
     """
     stats: dict[str, dict[str, Any]] = {}
 
     def ensure(model: str) -> None:
         if model not in stats:
-            stats[model] = {"model": model, "wins": 0, "losses": 0, "ties": 0}
+            stats[model] = {
+                "model": model,
+                "wins": 0,
+                "losses": 0,
+                "ties": 0,
+                "inconsistent_comparisons": 0,
+            }
 
     for model in models or []:
         ensure(model)
 
-    for comparison in comparisons:
-        if comparison.get("status") != "success":
-            continue
-
-        pair = comparison.get("pair") or list((comparison.get("positions") or {}).keys())
-        if len(pair) != 2:
-            continue
-
-        model_1, model_2 = pair
+    for outcome in _comparison_outcomes(comparisons):
+        model_1, model_2 = outcome["models"]
         ensure(model_1)
         ensure(model_2)
 
-        winner_position = comparison.get("winner_position")
-        if winner_position == "tie":
+        winner = outcome["winner"]
+        if winner == "tie":
             stats[model_1]["ties"] += 1
             stats[model_2]["ties"] += 1
-            continue
-
-        winner_model = comparison.get("winner_model")
-        if winner_model is None:
-            # Repli : retrouve le modèle à partir de sa position affichée.
-            winner_model = (comparison.get("positions") or {}).get(winner_position)
-
-        if winner_model == model_1:
+        elif winner == model_1:
             stats[model_1]["wins"] += 1
             stats[model_2]["losses"] += 1
-        elif winner_model == model_2:
+        elif winner == model_2:
             stats[model_2]["wins"] += 1
             stats[model_1]["losses"] += 1
+
+        if outcome["inconsistent"]:
+            stats[model_1]["inconsistent_comparisons"] += 1
+            stats[model_2]["inconsistent_comparisons"] += 1
 
     ranking = []
     for row in stats.values():
@@ -353,12 +475,79 @@ def rank_models(
         row["points"] = row["wins"] + 0.5 * row["ties"]
         ranking.append(row)
 
-    # Victoires décroissantes, puis défaites croissantes, puis égalités décroissantes.
-    ranking.sort(key=lambda row: (-row["wins"], row["losses"], -row["ties"], row["model"]))
+    # Victoires décroissantes, puis défaites croissantes, puis égalités
+    # décroissantes, puis nom pour un ordre déterministe.
+    ranking.sort(
+        key=lambda row: (-row["wins"], row["losses"], -row["ties"], row["model"])
+    )
     for position, row in enumerate(ranking, start=1):
         row["rank"] = position
 
     return ranking
+
+
+RANKING_FIELDS = (
+    "model",
+    "wins",
+    "losses",
+    "ties",
+    "inconsistent_comparisons",
+    "comparisons",
+    "points",
+    "rank",
+)
+
+
+def _write_ranking_csv(rows: Sequence[dict[str, Any]], path: Path) -> None:
+    """Écrit les lignes du classement dans un CSV (une ligne par modèle)."""
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(RANKING_FIELDS))
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({field: row[field] for field in RANKING_FIELDS})
+
+
+def save_ranking(
+    pairwise_path: str | Path,
+    *,
+    models: Sequence[str] | None = None,
+    output_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Lit un fichier de résultats pairwise et persiste le classement.
+
+    Le JSON de sortie contient `ranking` (une ligne par modèle) et
+    `head_to_head` (une ligne par paire de modèles). Un CSV avec les mêmes
+    lignes que `ranking` est écrit à côté. Par défaut, les fichiers vont dans
+    results/rankings/ranking_<stem>.json (et .csv). Retourne les chemins et les
+    données produites.
+    """
+    comparisons = _load_json(pairwise_path)
+    if not isinstance(comparisons, list):
+        raise TypeError("le fichier pairwise doit contenir une liste JSON")
+
+    ranking = rank_models(comparisons, models)
+    head_to_head = _head_to_head(comparisons)
+
+    if output_path is None:
+        output_path = (
+            Path("results/rankings") / f"ranking_{Path(pairwise_path).stem}.json"
+        )
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    payload = {"ranking": ranking, "head_to_head": head_to_head}
+    with open(output_path, "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, indent=2)
+
+    csv_path = output_path.with_suffix(".csv")
+    _write_ranking_csv(ranking, csv_path)
+
+    return {
+        "json_path": str(output_path),
+        "csv_path": str(csv_path),
+        "ranking": ranking,
+        "head_to_head": head_to_head,
+    }
 
 
 __all__ = [
@@ -367,4 +556,5 @@ __all__ = [
     "parse_pairwise_output",
     "rank_models",
     "run_pairwise",
+    "save_ranking",
 ]
