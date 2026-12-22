@@ -1,0 +1,97 @@
+{
+  "generated_at": "2026-12-17T11:09:57.969635+00:00",
+  "responses_source": "results\\test_run_3q.json",
+  "questions_source": "data\\benchmark\\benchmark.json",
+  "seed": 42,
+  "requested_n": 8,
+  "selection_rule": "seeded random",
+  "selected_question_ids": [
+    "q002",
+    "q006",
+    "q007",
+    "q012",
+    "q013",
+    "q018",
+    "q023",
+    "q025"
+  ],
+  "eligible_count": 20,
+  "selected_count": 8,
+  "models": [
+    "cohere",
+    "groq",
+    "zai"
+  ],
+  "steps": [
+    "score",
+    "pairwise",
+    "rank"
+  ],
+  "planned_calls": 72,
+  "judge_model": "groq/qwen/qwen3.8-27b",
+  "judge_params": {
+    "model": "groq/qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "judge_version": "judge-v1",
+    "max_retries": 0
+  },
+  "selected": [
+    {
+      "question_id": "q002",
+      "language": "fr",
+      "question_type": "open_ended",
+      "category": "general_knowledge",
+      "difficulty": "easy"
+    },
+    {
+      "question_id": "q006",
+      "language": "en",
+      "question_type": "open_ended",
+      "category": "reasoning",
+      "difficulty": "easy"
+    },
+    {
+      "question_id": "q007",
+      "language": "fr",
+      "question_type": "open_ended",
+      "category": "reasoning",
+      "difficulty": "easy"
+    },
+    {
+      "question_id": "q012",
+      "language": "fr",
+      "question_type": "open_ended",
+      "category": "coding",
+      "difficulty": "easy"
+    },
+    {
+      "question_id": "q013",
+      "language": "en",
+      "question_type": "open_ended",
+      "category": "coding",
+      "difficulty": "medium"
+    },
+    {
+      "question_id": "q018",
+      "language": "fr",
+      "question_type": "open_ended",
+      "category": "big_data_ai",
+      "difficulty": "medium"
+    },
+    {
+      "question_id": "q023",
+      "language": "en",
+      "question_type": "multiple_choice",
+      "category": "global_facts",
+      "difficulty": null
+    },
+    {
+      "question_id": "q025",
+      "language": "en",
+      "question_type": "multiple_choice",
+      "category": "high_school_european_history",
+      "difficulty": null
+    }
+  ]
+}
