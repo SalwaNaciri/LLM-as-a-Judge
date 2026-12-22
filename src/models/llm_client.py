@@ -6,6 +6,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 from litellm import completion, completion_cost
+from litellm.exceptions import ModelNotMappedError
 
 load_dotenv()
 
@@ -34,7 +35,7 @@ class LLMClient:
         self,
         model: str,
         messages: list[dict[str, str]],
-        temperature: float = 0.0,
+        temperature: float | None = 0.0,
         max_tokens: int | None = None,
         timeout: float = 60.0,
         num_retries: int = 2,
@@ -57,6 +58,10 @@ class LLMClient:
             **kwargs,
         }
 
+        # Do not send temperature when its value is None.
+        if temperature is None:
+            request_params.pop("temperature", None)
+
         if max_tokens is not None:
             request_params["max_tokens"] = max_tokens
 
@@ -71,26 +76,33 @@ class LLMClient:
 
         latency = perf_counter() - start_time
 
+        # Extract generated content.
         try:
             content = response.choices[0].message.content
+
             if content is None:
                 content = ""
+
         except (AttributeError, IndexError, TypeError) as exc:
             raise LLMClientError(
                 "The model returned an invalid response."
             ) from exc
 
+        # Extract token usage.
         usage = getattr(response, "usage", None)
 
         prompt_tokens = getattr(usage, "prompt_tokens", None)
         completion_tokens = getattr(usage, "completion_tokens", None)
         total_tokens = getattr(usage, "total_tokens", None)
 
+        # Estimate API cost.
+        # Cost estimation is optional and must not block generation.
         cost = None
+
         try:
             cost = completion_cost(completion_response=response)
-        except (ValueError, KeyError, TypeError, RuntimeError):
-            pass
+        except (ModelNotMappedError, ValueError, KeyError, TypeError, RuntimeError):
+            cost = None
 
         return LLMResponse(
             model=model,
