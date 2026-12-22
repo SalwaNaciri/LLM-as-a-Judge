@@ -1,0 +1,294 @@
+﻿"""Unit tests for the automated benchmark runner (Issue #7)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from src.benchmark.runner import (
+    build_prompt_messages,
+    load_benchmark,
+    run_benchmark,
+    save_results,
+)
+from src.models.candidate_models import CandidateModel, list_candidate_models
+from src.models.llm_client import LLMClientError, LLMResponse
+
+
+class FakeClient:
+    """Fake LLM client that records calls and returns a fixed response."""
+
+    def __init__(self, response: LLMResponse | None = None):
+        self.calls: list[dict] = []
+        self.response = response or LLMResponse(
+            model="fake/model",
+            content="OK",
+            latency_seconds=0.12,
+            prompt_tokens=10,
+            completion_tokens=5,
+            total_tokens=15,
+            cost_usd=0.001,
+        )
+
+    def generate(self, **kwargs):
+        self.calls.append(kwargs)
+        return LLMResponse(
+            model=kwargs["model"],
+            content=self.response.content,
+            latency_seconds=self.response.latency_seconds,
+            prompt_tokens=self.response.prompt_tokens,
+            completion_tokens=self.response.completion_tokens,
+            total_tokens=self.response.total_tokens,
+            cost_usd=self.response.cost_usd,
+        )
+
+
+class FailingClient:
+    """Fake client that fails for a specific model id."""
+
+    def __init__(self, failing_model: str):
+        self.failing_model = failing_model
+        self.calls: list[dict] = []
+
+    def generate(self, **kwargs):
+        self.calls.append(kwargs)
+        if kwargs["model"] == self.failing_model:
+            raise LLMClientError("simulated API failure")
+        return LLMResponse(
+            model=kwargs["model"],
+            content="OK",
+            latency_seconds=0.2,
+            prompt_tokens=11,
+            completion_tokens=7,
+            total_tokens=18,
+            cost_usd=0.002,
+        )
+
+
+@pytest.fixture
+def sample_questions():
+    return [
+        {
+            "question_id": "q001",
+            "question_type": "open_ended",
+            "question": "What is 2 + 2?",
+        },
+        {
+            "question_id": "q002",
+            "question_type": "multiple_choice",
+            "question": "Which option is correct?",
+            "choices": ["Option A", "Option B", "Option C", "Option D"],
+        },
+    ]
+
+
+@pytest.fixture
+def two_models():
+    return [
+        CandidateModel(
+            name="Model A",
+            provider="model_a",
+            model_id="provider/model-a",
+            api_key_env="MODEL_A_API_KEY",
+            temperature=0.0,
+            max_tokens=128,
+        ),
+        CandidateModel(
+            name="Model B",
+            provider="model_b",
+            model_id="provider/model-b",
+            api_key_env="MODEL_B_API_KEY",
+            temperature=None,
+            max_tokens=64,
+        ),
+    ]
+
+
+def test_load_benchmark_valid(tmp_path, sample_questions):
+    benchmark_path = tmp_path / "benchmark.json"
+    benchmark_path.write_text(
+        json.dumps({"metadata": {"total_questions": 2}, "questions": sample_questions}),
+        encoding="utf-8",
+    )
+
+    data = load_benchmark(benchmark_path)
+
+    assert data["metadata"]["total_questions"] == 2
+    assert len(data["questions"]) == 2
+    assert data["questions"][0]["question_id"] == "q001"
+
+
+def test_load_benchmark_rejects_invalid_structure(tmp_path):
+    bad_path = tmp_path / "bad.json"
+    bad_path.write_text(json.dumps([{"question": "missing wrapper"}]), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="JSON object"):
+        load_benchmark(bad_path)
+
+
+def test_load_benchmark_rejects_missing_required_field(tmp_path):
+    bad_path = tmp_path / "bad_missing.json"
+    bad_path.write_text(
+        json.dumps({"questions": [{"question_id": "q001", "question": "Hi"}]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="missing required fields"):
+        load_benchmark(bad_path)
+
+
+def test_build_prompt_messages_open_ended():
+    messages = build_prompt_messages(
+        {"question_type": "open_ended", "question": "Explain RAM vs storage."}
+    )
+
+    assert len(messages) == 1
+    assert messages[0]["role"] == "user"
+    assert "Explain RAM vs storage." in messages[0]["content"]
+    assert "Options:" not in messages[0]["content"]
+
+
+def test_build_prompt_messages_multiple_choice():
+    messages = build_prompt_messages(
+        {
+            "question_type": "multiple_choice",
+            "question": "Pick the right answer.",
+            "choices": ["Alpha", "Beta", "Gamma", "Delta"],
+        }
+    )
+
+    content = messages[0]["content"]
+    assert "Pick the right answer." in content
+    assert "A. Alpha" in content
+    assert "B. Beta" in content
+    assert "C. Gamma" in content
+    assert "D. Delta" in content
+
+
+def test_run_benchmark_executes_all_questions_and_models(sample_questions, two_models):
+    client = FakeClient()
+
+    records = run_benchmark(sample_questions, models=two_models, client=client)
+
+    assert len(records) == 4  # 2 questions x 2 models
+    assert len(client.calls) == 4
+    assert {r["question_id"] for r in records} == {"q001", "q002"}
+    assert {r["model"] for r in records} == {"model_a", "model_b"}
+    assert all(r["status"] == "success" for r in records)
+
+
+def test_run_benchmark_executes_three_configured_providers(
+    sample_questions, monkeypatch
+):
+    for env_var in ("GROQ_API_KEY", "ZAI_API_KEY", "COHERE_API_KEY"):
+        monkeypatch.setenv(env_var, "test-key")
+
+    models = list_candidate_models()
+    client = FakeClient()
+
+    records = run_benchmark([sample_questions[0]], models=models, client=client)
+
+    assert len(models) == 3
+    assert len(records) == 3
+    assert {r["model"] for r in records} == {"groq", "zai", "cohere"}
+    assert all(r["status"] == "success" for r in records)
+    assert all(r["response"] == "OK" for r in records)
+    assert len(client.calls) == 3
+    assert {call["model"] for call in client.calls} == {
+        "groq/openai/gpt-oss-120b",
+        "zai/glm-4.5-flash",
+        "cohere/command-r7b-12-2024",
+    }
+
+
+def test_run_benchmark_maps_llm_response_fields(sample_questions, two_models):
+    client = FakeClient(
+        LLMResponse(
+            model="provider/model-a",
+            content="Mapped answer",
+            latency_seconds=1.23,
+            prompt_tokens=100,
+            completion_tokens=50,
+            total_tokens=150,
+            cost_usd=0.0042,
+        )
+    )
+
+    records = run_benchmark([sample_questions[0]], models=[two_models[0]], client=client)
+    record = records[0]
+
+    assert record["question_id"] == "q001"
+    assert record["model"] == "model_a"
+    assert record["response"] == "Mapped answer"
+    assert record["latency_s"] == 1.23
+    assert record["input_tokens"] == 100
+    assert record["output_tokens"] == 50
+    assert record["cost_usd"] == 0.0042
+    assert record["status"] == "success"
+    assert record["params"] == {
+        "provider": "model_a",
+        "model_name": "Model A",
+        "model_id": "provider/model-a",
+        "temperature": 0.0,
+        "max_tokens": 128,
+    }
+    # ensure runner passes model config to client/generate_candidate
+    assert client.calls[0]["model"] == "provider/model-a"
+    assert client.calls[0]["max_tokens"] == 128
+    assert client.calls[0]["temperature"] == 0.0
+    assert client.calls[0]["timeout"] == 60.0
+
+
+def test_run_benchmark_captures_error_and_continues(sample_questions, two_models):
+    client = FailingClient(failing_model="provider/model-a")
+
+    records = run_benchmark([sample_questions[0]], models=two_models, client=client)
+
+    assert len(records) == 2
+    by_model = {r["model"]: r for r in records}
+
+    failed = by_model["model_a"]
+    assert failed["status"] == "error"
+    assert "LLMClientError" in failed["error"]
+    assert failed["response"] == ""
+    assert failed["latency_s"] is None
+    assert failed["input_tokens"] is None
+
+    success = by_model["model_b"]
+    assert success["status"] == "success"
+    assert success["response"] == "OK"
+    # failing model was attempted first and batch continued
+    assert len(client.calls) == 2
+
+
+def test_save_results_creates_parent_and_writes_json(tmp_path, sample_questions, two_models):
+    class OneFailClient:
+        def __init__(self):
+            self.calls = []
+
+        def generate(self, **kwargs):
+            self.calls.append(kwargs)
+            if kwargs["model"] == "provider/model-b":
+                raise LLMClientError("simulated failure")
+            return LLMResponse(
+                model=kwargs["model"],
+                content="OK",
+                latency_seconds=0.1,
+                prompt_tokens=1,
+                completion_tokens=2,
+                total_tokens=3,
+                cost_usd=0.001,
+            )
+
+    records = run_benchmark([sample_questions[0]], models=two_models, client=OneFailClient())
+
+    out = tmp_path / "nested" / "responses.json"
+    saved_path = save_results(records, out)
+
+    assert saved_path == out
+    assert out.exists()
+    loaded = json.loads(out.read_text(encoding="utf-8"))
+    assert loaded == records
+    assert len(loaded) == 2
+    assert {r["status"] for r in loaded} == {"success", "error"}
