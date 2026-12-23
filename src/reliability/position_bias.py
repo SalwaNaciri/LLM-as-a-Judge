@@ -14,8 +14,10 @@ Wilson à 95 % ; le taux de victoire de A est aussi testé contre 50 % (test
 binomial exact bilatéral).
 """
 
+import argparse
 import json
 import math
+import sys
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,8 +25,9 @@ from typing import Any
 
 from scipy.stats import binomtest
 
-DEFAULT_PAIRWISE_DIR = Path("results/pairwise")
-DEFAULT_REPORT_PATH = Path("results/reports/position_bias.json")
+from src.reliability.run_dir import RunDirError, input_dir, reports_dir, resolve_run_dir
+
+REPORT_NAME = "position_bias.json"
 Z_95 = 1.959963984540054
 
 
@@ -224,7 +227,7 @@ def compute_position_bias(records: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def save_report(report: dict[str, Any], path: str | Path = DEFAULT_REPORT_PATH) -> Path:
+def save_report(report: dict[str, Any], path: str | Path) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
@@ -233,19 +236,53 @@ def save_report(report: dict[str, Any], path: str | Path = DEFAULT_REPORT_PATH) 
 
 
 def run(
-    pairwise: str | Path = DEFAULT_PAIRWISE_DIR,
-    output_path: str | Path = DEFAULT_REPORT_PATH,
+    run_dir: str | Path | None = None,
+    *,
+    pairwise: str | Path | None = None,
+    output_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Charge les résultats pairwise, calcule le biais de position et sauvegarde le rapport."""
+    """Calcule le biais de position d'un run et écrit <run-dir>/reports/position_bias.json.
+
+    ``run_dir`` vaut par défaut le run le plus récent de results/judge_runs/.
+    ``pairwise`` et ``output_path`` permettent de surcharger les chemins.
+    Lève RunDirError si le run ou son dossier pairwise/ est introuvable.
+    """
+    if pairwise is None or output_path is None:
+        run_path = resolve_run_dir(run_dir)
+        pairwise = pairwise if pairwise is not None else input_dir(run_path, "pairwise")
+        output_path = (
+            output_path
+            if output_path is not None
+            else reports_dir(run_path) / REPORT_NAME
+        )
     report = compute_position_bias(load_pairwise(pairwise))
     report["inputs"] = {"pairwise": str(pairwise)}
     save_report(report, output_path)
     return report
 
 
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Biais de position du juge pairwise.")
+    parser.add_argument(
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="dossier du run (défaut : le plus récent de results/judge_runs/)",
+    )
+    args = parser.parse_args(argv)
+    try:
+        report = run(args.run_dir)
+    except RunDirError as exc:
+        print(f"erreur : {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(report["global"], ensure_ascii=False, indent=2))
+    return 0
+
+
 __all__ = [
     "compute_position_bias",
     "load_pairwise",
+    "main",
     "run",
     "save_report",
     "wilson_interval",
@@ -253,5 +290,5 @@ __all__ = [
 
 
 if __name__ == "__main__":
-    # python -m src.reliability.position_bias (chemins par défaut, aucun appel API)
-    print(json.dumps(run()["global"], ensure_ascii=False, indent=2))
+    # python -m src.reliability.position_bias [--run-dir results/judge_runs/<run-id>]
+    sys.exit(main())

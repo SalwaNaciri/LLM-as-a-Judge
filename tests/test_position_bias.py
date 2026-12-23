@@ -5,9 +5,11 @@ import pytest
 from src.reliability.position_bias import (
     compute_position_bias,
     load_pairwise,
+    main,
     run,
     wilson_interval,
 )
+from src.reliability.run_dir import RunDirError
 
 
 def record(
@@ -127,14 +129,48 @@ def test_wilson_interval():
     )
 
 
-def test_run_reads_directory_and_writes_report(tmp_path):
-    folder = tmp_path / "pairwise"
-    folder.mkdir()
-    (folder / "pairwise_a.json").write_text(
+def test_run_reads_run_dir_and_writes_report_inside_it(tmp_path):
+    run_dir = tmp_path / "judge_runs" / "2026-12-17"
+    folder = run_dir / "pairwise"
+    folder.mkdir(parents=True)
+    (folder / "pairwise_judge_subset.json").write_text(
         json.dumps(both_orders("q1", "alpha", "beta", "A", "B")), encoding="utf-8"
     )
-    out = tmp_path / "reports" / "position_bias.json"
-    run(folder, out)
-    saved = json.loads(out.read_text(encoding="utf-8"))
+    run(run_dir)
+    saved = json.loads(
+        (run_dir / "reports" / "position_bias.json").read_text(encoding="utf-8")
+    )
     assert saved["global"]["comparisons"] == 2
     assert len(load_pairwise(folder)) == 2
+
+
+def test_run_defaults_to_latest_run(tmp_path, monkeypatch):
+    run_dir = tmp_path / "results" / "judge_runs" / "r1"
+    (run_dir / "pairwise").mkdir(parents=True)
+    (run_dir / "pairwise" / "p.json").write_text(
+        json.dumps(both_orders("q1", "alpha", "beta", "A", "A")), encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main([]) == 0
+    assert (run_dir / "reports" / "position_bias.json").is_file()
+
+
+def test_missing_pairwise_folder_is_a_clear_error(tmp_path, capsys):
+    run_dir = tmp_path / "r1"
+    run_dir.mkdir()
+    with pytest.raises(RunDirError, match="pairwise"):
+        run(run_dir)
+    assert main(["--run-dir", str(run_dir)]) == 1
+    assert "pairwise" in capsys.readouterr().err
+    assert not (run_dir / "reports").exists()
+
+
+def test_explicit_paths_still_supported(tmp_path):
+    folder = tmp_path / "pairwise"
+    folder.mkdir()
+    (folder / "a.json").write_text(
+        json.dumps(both_orders("q1", "alpha", "beta", "A", "B")), encoding="utf-8"
+    )
+    out = tmp_path / "out.json"
+    run(pairwise=folder, output_path=out)
+    assert json.loads(out.read_text(encoding="utf-8"))["global"]["comparisons"] == 2

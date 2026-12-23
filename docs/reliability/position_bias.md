@@ -4,7 +4,7 @@ Question: does the pairwise judge prefer an answer because of **where it is show
 
 ## Input
 
-Every `*.json` file in `results/pairwise/` (output of `run_pairwise`). By default each pair is judged twice: in the normal order and in the reversed order (`reversed=true`). The `agrees` flag says whether both orders picked the same winner.
+Every `*.json` file in `<run-dir>/pairwise/`, where `<run-dir>` is a judge run folder such as `results/judge_runs/2026-12-17/` (see `src/reliability/run_dir.py`). By default each pair is judged twice: in the normal order and in the reversed order (`reversed=true`). The `agrees` flag says whether both orders picked the same winner.
 
 ## Metrics
 
@@ -19,10 +19,15 @@ Every rate comes with its count `n` and a 95% Wilson confidence interval. Failed
 
 Breakdowns: `by_model_pair`, `by_question_type` and `by_model`.
 
+**Caveat (independence).** The binomial test and the Wilson intervals treat every verdict as independent. The normal and reversed runs of the same pair are not independent (same question, same two answers), so the p-value is optimistic. Read it as an indication, not a strict test. With a small run (8 questions, 24 pairs in `2026-12-17`), the intervals are wide and the report mainly validates the pipeline.
+
 ## Run
 
 ```bash
-python -m src.reliability.position_bias
+python -m src.reliability.position_bias                                   # latest run
+python -m src.reliability.position_bias --run-dir results/judge_runs/2026-12-17
 ```
 
-Output: `results/reports/position_bias.json`, which the dashboard reliability page reads. Tests: `tests/test_position_bias.py` (no bias, full bias, ties, failures, missing `agrees` flag).
+Without `--run-dir`, the latest run under `results/judge_runs/` is used (by `generated_at` in its manifest). A missing run or missing `pairwise/` folder stops with a clear error and exit code 1; no empty report is written.
+
+Output: `<run-dir>/reports/position_bias.json`, which the dashboard reliability page reads. Tests: `tests/test_position_bias.py` (no bias, full bias, ties, failures, missing `agrees` flag).
