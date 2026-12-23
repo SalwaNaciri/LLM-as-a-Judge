@@ -4,12 +4,15 @@ import pytest
 
 from src.judge.evaluator import SCORE_KEYS, JudgeClient, JudgeConfig
 from src.reliability.consistency import (
+    ConsistencyInputError,
     compute_consistency,
     icc_oneway,
     load_runs,
+    main,
     run,
     run_repeated_evaluations,
 )
+from src.reliability.run_dir import RunDirError
 
 QUESTIONS = [
     {
@@ -94,7 +97,9 @@ def test_repeated_runs_are_saved_with_run_id_and_fixed_params(tmp_path):
 
 def test_repeated_runs_require_k_at_least_two(tmp_path):
     with pytest.raises(ValueError):
-        run_repeated_evaluations(tmp_path / "x.json", QUESTIONS, CyclingJudge([3]), k=1)
+        run_repeated_evaluations(
+            tmp_path / "x.json", QUESTIONS, CyclingJudge([3]), k=1, output_dir=tmp_path
+        )
 
 
 def test_unstable_judge_is_detected_end_to_end(tmp_path):
@@ -105,7 +110,7 @@ def test_unstable_judge_is_detected_end_to_end(tmp_path):
     run_repeated_evaluations(
         responses, QUESTIONS, client, k=2, output_dir=tmp_path / "runs", run_id="r"
     )
-    report = run(tmp_path / "runs", tmp_path / "report.json")
+    report = run(runs=tmp_path / "runs", output_path=tmp_path / "report.json")
     assert report["global"]["unstable_items"] == 4
     assert report["global"]["overall_score"]["exact_match_rate"] == 0.0
     assert (tmp_path / "report.json").exists()
@@ -167,3 +172,79 @@ def test_empty_input():
     report = compute_consistency([])
     assert report["global"] == {"items": 0}
     assert report["icc_overall_score"]["value"] is None
+
+
+# --- run_id et dossier du run --------------------------------------------------
+
+
+def test_two_runs_are_not_merged():
+    records = [
+        record(f"q{i}", "a", 3, rep, run_id="r1") for i in range(3) for rep in (1, 2, 3)
+    ]
+    records += [
+        record(f"q{i}", "a", 5, rep, run_id="r2") for i in range(3) for rep in (1, 2, 3)
+    ]
+    with pytest.raises(ConsistencyInputError, match="plusieurs run_id"):
+        compute_consistency(records)
+    report = compute_consistency(records, run_id="r2")
+    assert report["icc_overall_score"]["k"] == 3
+    assert all(item["repeats"] == 3 for item in report["items"])
+    assert report["summary"]["run_ids"] == ["r2"]
+
+
+def test_duplicate_repeat_is_rejected():
+    records = [
+        record("q1", "a", 4, 1),
+        record("q1", "a", 4, 1),
+        record("q1", "a", 4, 2),
+    ]
+    with pytest.raises(ConsistencyInputError, match="double"):
+        compute_consistency(records)
+
+
+def write_repeats(folder, run_id, score):
+    folder.mkdir(parents=True, exist_ok=True)
+    for rep in (1, 2):
+        data = [
+            record(f"q{i}", "a", score + i % 2, rep, run_id=run_id) for i in range(3)
+        ]
+        (folder / f"{run_id}_rep{rep}.json").write_text(
+            json.dumps(data), encoding="utf-8"
+        )
+
+
+def test_run_dir_uses_latest_campaign_and_lists_ignored(tmp_path):
+    run_dir = tmp_path / "judge_runs" / "2026-12-17"
+    write_repeats(run_dir / "consistency", "20261217T100000Z-aaaaaa", 3)
+    write_repeats(run_dir / "consistency", "20261218T100000Z-bbbbbb", 4)
+    report = run(run_dir)
+    assert report["summary"]["run_ids"] == ["20261218T100000Z-bbbbbb"]
+    assert report["summary"]["ignored_run_ids"] == ["20261217T100000Z-aaaaaa"]
+    assert report["icc_overall_score"]["k"] == 2
+    assert (run_dir / "reports" / "consistency.json").is_file()
+    older = run(run_dir, run_id="20261217T100000Z-aaaaaa")
+    assert older["summary"]["run_ids"] == ["20261217T100000Z-aaaaaa"]
+
+
+def test_single_judge_run_without_repeats_is_a_clear_error(tmp_path, capsys):
+    run_dir = tmp_path / "judge_runs" / "2026-12-17"
+    (run_dir / "evaluations").mkdir(parents=True)
+    (run_dir / "evaluations" / "evaluations_judge_subset.json").write_text(
+        json.dumps([{"question_id": "q1", "model": "a", "status": "success"}]),
+        encoding="utf-8",
+    )
+    with pytest.raises(RunDirError, match="une seule évaluation par réponse"):
+        run(run_dir)
+    assert main(["--run-dir", str(run_dir)]) == 1
+    assert "run_consistency.py" in capsys.readouterr().err
+    assert not (run_dir / "reports").exists()
+
+
+def test_files_without_repeat_field_are_rejected(tmp_path):
+    folder = tmp_path / "consistency"
+    folder.mkdir()
+    (folder / "x_rep1.json").write_text(
+        json.dumps([{"question_id": "q1"}]), encoding="utf-8"
+    )
+    with pytest.raises(RunDirError, match="repeat"):
+        run(runs=folder, output_path=tmp_path / "out.json")

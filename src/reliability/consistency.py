@@ -14,10 +14,21 @@
      overall_score, calculée avec numpy sur les réponses ayant au moins K
      répétitions réussies ;
    - liste des réponses instables.
+
+Une analyse porte sur UN seul run_id : mélanger deux campagnes de répétitions
+fusionnerait leurs répétitions (6 au lieu de 3) et fausserait l'ICC. Par
+défaut, la campagne la plus récente est analysée ; les autres sont listées.
+Un run normal du juge (une évaluation par réponse, sans champ `repeat`) ne
+permet pas de mesurer la cohérence : l'analyse le signale explicitement.
+
+Emplacement : <run-dir>/consistency/ pour les répétitions et
+<run-dir>/reports/consistency.json pour le rapport (voir run_dir.py).
 """
 
+import argparse
 import json
 import statistics
+import sys
 import uuid
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -27,10 +38,11 @@ from typing import Any
 import numpy as np
 
 from src.judge.evaluator import SCORE_KEYS, JudgeClient, JudgeConfig, evaluate_file
+from src.reliability.run_dir import RunDirError, reports_dir, resolve_run_dir
 
 TARGETS = (*SCORE_KEYS, "overall_score")
-DEFAULT_RUNS_DIR = Path("results/consistency")
-DEFAULT_REPORT_PATH = Path("results/reports/consistency.json")
+CONSISTENCY_DIRNAME = "consistency"
+REPORT_NAME = "consistency.json"
 # Une réponse est instable si un critère varie d'au moins 2 points entre
 # répétitions, ou si overall_score varie d'au moins 0.4 (deux points au total).
 UNSTABLE_CRITERION_RANGE = 2
@@ -61,7 +73,7 @@ def run_repeated_evaluations(
     *,
     k: int = 3,
     config: JudgeConfig | None = None,
-    output_dir: str | Path = DEFAULT_RUNS_DIR,
+    output_dir: str | Path,
     question_ids: list[str] | None = None,
     limit: int | None = None,
     run_id: str | None = None,
@@ -123,7 +135,7 @@ def load_runs(source: str | Path | list[dict[str, Any]]) -> list[dict[str, Any]]
         return source
     path = Path(source)
     if not path.exists():
-        return []
+        raise FileNotFoundError(f"répétitions introuvables : {path}")
     files = sorted(path.glob("*_rep*.json")) if path.is_dir() else [path]
     records: list[dict[str, Any]] = []
     for file in files:
@@ -167,8 +179,50 @@ def _item_stats(values: list[float]) -> dict[str, Any]:
     }
 
 
-def compute_consistency(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Construit le rapport de cohérence à partir des répétitions enregistrées."""
+class ConsistencyInputError(ValueError):
+    """Les répétitions ne permettent pas une analyse correcte (runs mélangés, doublons)."""
+
+
+def run_ids_of(records: list[dict[str, Any]]) -> list[str]:
+    """run_id distincts présents, triés (les run_id générés commencent par l'horodatage)."""
+    return sorted(
+        {str(r.get("run_id")) for r in records if r.get("run_id") is not None}
+    )
+
+
+def _validate_single_run(records: list[dict[str, Any]]) -> None:
+    run_ids = run_ids_of(records)
+    if len(run_ids) > 1:
+        raise ConsistencyInputError(
+            f"plusieurs run_id mélangés ({', '.join(run_ids)}) : analysez un seul run "
+            "(paramètre run_id), sinon les répétitions sont fusionnées et l'ICC est faux"
+        )
+    if any(r.get("run_id") is None for r in records):
+        raise ConsistencyInputError(
+            "enregistrement sans run_id : impossible de grouper par run"
+        )
+    seen: set[tuple[str, str, Any]] = set()
+    for r in records:
+        key = (str(r.get("question_id")), str(r.get("model")), r.get("repeat"))
+        if key in seen:
+            raise ConsistencyInputError(
+                f"répétition en double : question {key[0]}, modèle {key[1]}, repeat {key[2]}"
+            )
+        seen.add(key)
+
+
+def compute_consistency(
+    records: list[dict[str, Any]], run_id: str | None = None
+) -> dict[str, Any]:
+    """Construit le rapport de cohérence d'UN run à partir de ses répétitions.
+
+    Si ``run_id`` est donné, seuls ses enregistrements sont gardés. Lève
+    ConsistencyInputError si plusieurs run_id restent mélangés ou si un couple
+    (réponse, repeat) apparaît deux fois.
+    """
+    if run_id is not None:
+        records = [r for r in records if str(r.get("run_id")) == str(run_id)]
+    _validate_single_run(records)
     successful = [
         r
         for r in records
@@ -246,7 +300,7 @@ def compute_consistency(records: list[dict[str, Any]]) -> dict[str, Any]:
         if i["unstable"]
     ]
 
-    run_ids = sorted({str(r.get("run_id")) for r in records if r.get("run_id")})
+    run_ids = run_ids_of(records)
     params = sorted(
         {
             json.dumps(r.get("judge_params"), sort_keys=True)
@@ -281,30 +335,96 @@ def compute_consistency(records: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def save_report(report: dict[str, Any], path: str | Path = DEFAULT_REPORT_PATH) -> Path:
+def save_report(report: dict[str, Any], path: str | Path) -> Path:
     return _write_json(report, Path(path))
 
 
 def run(
-    runs: str | Path = DEFAULT_RUNS_DIR, output_path: str | Path = DEFAULT_REPORT_PATH
+    run_dir: str | Path | None = None,
+    *,
+    runs: str | Path | list[dict[str, Any]] | None = None,
+    run_id: str | None = None,
+    output_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Relit les répétitions, calcule la cohérence et sauvegarde le rapport."""
-    report = compute_consistency(load_runs(runs))
-    report["inputs"] = {"runs": str(runs)}
+    """Analyse les répétitions d'un run et écrit <run-dir>/reports/consistency.json.
+
+    ``run_dir`` vaut par défaut le run le plus récent de results/judge_runs/ ;
+    les répétitions sont lues dans <run-dir>/consistency/. Sans ``run_id``, la
+    campagne la plus récente est analysée et les autres sont listées dans
+    ``summary.ignored_run_ids``. Lève RunDirError s'il n'y a aucune répétition.
+    """
+    if runs is None or output_path is None:
+        run_path = resolve_run_dir(run_dir)
+        if runs is None:
+            runs = run_path / CONSISTENCY_DIRNAME
+            if not runs.is_dir() or not any(runs.glob("*_rep*.json")):
+                raise RunDirError(
+                    f"aucune répétition dans {runs} : un run normal du juge contient une "
+                    "seule évaluation par réponse, la cohérence ne peut pas en être tirée. "
+                    "Lancez d'abord scripts/run_consistency.py"
+                )
+        if output_path is None:
+            output_path = reports_dir(run_path) / REPORT_NAME
+    records = load_runs(runs)
+    if not records:
+        raise RunDirError(
+            f"aucun enregistrement avec un champ 'repeat' dans {runs} : "
+            "ce ne sont pas des évaluations répétées"
+        )
+    available = run_ids_of(records)
+    selected = run_id if run_id is not None else (available[-1] if available else None)
+    report = compute_consistency(records, selected)
+    report["summary"]["ignored_run_ids"] = [r for r in available if r != selected]
+    report["inputs"] = {"runs": str(runs) if not isinstance(runs, list) else "<list>"}
     save_report(report, output_path)
     return report
 
 
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Cohérence du juge (évaluations répétées)."
+    )
+    parser.add_argument(
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="dossier du run (défaut : le plus récent de results/judge_runs/)",
+    )
+    parser.add_argument(
+        "--run-id",
+        default=None,
+        help="campagne de répétitions à analyser (défaut : la plus récente)",
+    )
+    args = parser.parse_args(argv)
+    try:
+        report = run(args.run_dir, run_id=args.run_id)
+    except (RunDirError, FileNotFoundError, ConsistencyInputError) as exc:
+        print(f"erreur : {exc}", file=sys.stderr)
+        return 1
+    ignored = report["summary"]["ignored_run_ids"]
+    if ignored:
+        print(
+            f"avertissement : campagnes ignorées : {', '.join(ignored)}",
+            file=sys.stderr,
+        )
+    print(json.dumps(report["global"], ensure_ascii=False, indent=2))
+    return 0
+
+
 __all__ = [
+    "CONSISTENCY_DIRNAME",
+    "ConsistencyInputError",
     "compute_consistency",
     "icc_oneway",
     "load_runs",
+    "main",
     "run",
+    "run_ids_of",
     "run_repeated_evaluations",
     "save_report",
 ]
 
 
 if __name__ == "__main__":
-    # python -m src.reliability.consistency (chemins par défaut, aucun appel API)
-    print(json.dumps(run()["global"], ensure_ascii=False, indent=2))
+    # python -m src.reliability.consistency [--run-dir ...] [--run-id ...]
+    sys.exit(main())
