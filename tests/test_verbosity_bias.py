@@ -1,9 +1,13 @@
 import json
 
+import pytest
+
 from src.judge.evaluator import SCORE_KEYS
+from src.reliability.run_dir import RunDirError
 from src.reliability.verbosity_bias import (
     answer_length,
     compute_verbosity_bias,
+    main,
     pairwise_longer_wins,
     response_lengths,
     run,
@@ -127,19 +131,61 @@ def test_pairwise_longer_answer_win_rate():
     assert low < 0.6667 < high
 
 
-def test_run_writes_report(tmp_path):
+def write_run(root, responses, evaluations, pairwise=None):
+    run_dir = root / "judge_runs" / "r1"
+    for name, data in (
+        ("responses", responses),
+        ("evaluations", evaluations),
+        ("pairwise", pairwise),
+    ):
+        if data is None:
+            continue
+        (run_dir / name).mkdir(parents=True)
+        (run_dir / name / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+    return run_dir
+
+
+def test_run_reads_run_dir_and_writes_report_inside_it(tmp_path):
+    responses, evaluations = biased_dataset()
+    run_dir = write_run(tmp_path, responses, evaluations)
+    report = run(run_dir)
+    saved = json.loads(
+        (run_dir / "reports" / "verbosity_bias.json").read_text(encoding="utf-8")
+    )
+    assert saved["summary"]["joined"] == 18
+    assert saved["pairwise"]["n"] == 0
+    assert report["warnings"] and "pairwise" in report["warnings"][0]
+
+
+def test_missing_required_folder_is_a_clear_error(tmp_path, capsys):
+    responses, _ = biased_dataset()
+    run_dir = write_run(tmp_path, responses, None)
+    with pytest.raises(RunDirError, match="evaluations"):
+        run(run_dir)
+    assert main(["--run-dir", str(run_dir)]) == 1
+    assert "evaluations" in capsys.readouterr().err
+    assert not (run_dir / "reports").exists()
+
+
+def test_missing_explicit_path_raises(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        run(
+            responses=tmp_path / "absent.json",
+            evaluations=tmp_path / "absent.json",
+            output_path=tmp_path / "out.json",
+        )
+
+
+def test_explicit_paths_still_supported(tmp_path):
     responses, evaluations = biased_dataset()
     (tmp_path / "responses.json").write_text(json.dumps(responses), encoding="utf-8")
     (tmp_path / "evaluations.json").write_text(
         json.dumps(evaluations), encoding="utf-8"
     )
-    out = tmp_path / "reports" / "verbosity_bias.json"
+    out = tmp_path / "out.json"
     run(
-        tmp_path / "responses.json",
-        tmp_path / "evaluations.json",
-        tmp_path / "absent",
-        out,
+        responses=tmp_path / "responses.json",
+        evaluations=tmp_path / "evaluations.json",
+        output_path=out,
     )
-    saved = json.loads(out.read_text(encoding="utf-8"))
-    assert saved["summary"]["joined"] == 18
-    assert saved["pairwise"]["n"] == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["summary"]["joined"] == 18

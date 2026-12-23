@@ -19,9 +19,11 @@ Longueur : `output_tokens` du runner quand il est renseigné, sinon nombre de
 mots de la réponse (la source utilisée est indiquée dans le rapport).
 """
 
+import argparse
 import json
 import math
 import statistics
+import sys
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,12 +32,16 @@ from typing import Any
 from scipy.stats import binomtest, spearmanr
 
 from src.judge.evaluator import SCORE_KEYS
+from src.reliability.run_dir import (
+    RunDirError,
+    input_dir,
+    optional_input_dir,
+    reports_dir,
+    resolve_run_dir,
+)
 
 TARGETS = ("overall_score", *SCORE_KEYS)
-DEFAULT_RESPONSES_DIR = Path("results/responses")
-DEFAULT_EVALUATIONS_DIR = Path("results/evaluations")
-DEFAULT_PAIRWISE_DIR = Path("results/pairwise")
-DEFAULT_REPORT_PATH = Path("results/reports/verbosity_bias.json")
+REPORT_NAME = "verbosity_bias.json"
 
 
 def _load_json(path: str | Path) -> Any:
@@ -46,14 +52,18 @@ def _load_json(path: str | Path) -> Any:
 def load_records(
     source: str | Path | list[dict[str, Any]] | None,
 ) -> list[dict[str, Any]]:
-    """Charge une liste d'enregistrements depuis une liste, un fichier ou un dossier."""
+    """Charge une liste d'enregistrements depuis une liste, un fichier ou un dossier.
+
+    ``None`` donne une liste vide (entrée optionnelle absente). Un chemin qui
+    n'existe pas lève FileNotFoundError au lieu de produire un rapport vide.
+    """
     if source is None:
         return []
     if isinstance(source, list):
         return source
     path = Path(source)
     if not path.exists():
-        return []
+        raise FileNotFoundError(f"entrée introuvable : {path}")
     files = sorted(path.glob("*.json")) if path.is_dir() else [path]
     records: list[dict[str, Any]] = []
     for file in files:
@@ -281,7 +291,7 @@ def compute_verbosity_bias(
     }
 
 
-def save_report(report: dict[str, Any], path: str | Path = DEFAULT_REPORT_PATH) -> Path:
+def save_report(report: dict[str, Any], path: str | Path) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
@@ -290,12 +300,35 @@ def save_report(report: dict[str, Any], path: str | Path = DEFAULT_REPORT_PATH) 
 
 
 def run(
-    responses: str | Path = DEFAULT_RESPONSES_DIR,
-    evaluations: str | Path = DEFAULT_EVALUATIONS_DIR,
-    pairwise: str | Path | None = DEFAULT_PAIRWISE_DIR,
-    output_path: str | Path = DEFAULT_REPORT_PATH,
+    run_dir: str | Path | None = None,
+    *,
+    responses: str | Path | None = None,
+    evaluations: str | Path | None = None,
+    pairwise: str | Path | None = None,
+    output_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Charge les fichiers, calcule le biais de verbosité et sauvegarde le rapport."""
+    """Calcule le biais de verbosité d'un run et écrit <run-dir>/reports/verbosity_bias.json.
+
+    ``run_dir`` vaut par défaut le run le plus récent de results/judge_runs/.
+    responses/ et evaluations/ sont obligatoires (RunDirError s'ils manquent) ;
+    pairwise/ est optionnel : s'il manque, la partie pairwise est vide et un
+    avertissement est ajouté au rapport. Les chemins explicites surchargent le run.
+    """
+    warnings: list[str] = []
+    if responses is None or evaluations is None or output_path is None:
+        run_path = resolve_run_dir(run_dir)
+        if responses is None:
+            responses = input_dir(run_path, "responses")
+        if evaluations is None:
+            evaluations = input_dir(run_path, "evaluations")
+        if pairwise is None:
+            pairwise = optional_input_dir(run_path, "pairwise")
+            if pairwise is None:
+                warnings.append(
+                    f"pas de dossier pairwise/ dans {run_path} : partie pairwise vide"
+                )
+        if output_path is None:
+            output_path = reports_dir(run_path) / REPORT_NAME
     report = compute_verbosity_bias(
         load_records(responses), load_records(evaluations), load_records(pairwise)
     )
@@ -304,8 +337,29 @@ def run(
         "evaluations": str(evaluations),
         "pairwise": str(pairwise) if pairwise is not None else None,
     }
+    report["warnings"] = warnings
     save_report(report, output_path)
     return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Biais de verbosité du juge.")
+    parser.add_argument(
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="dossier du run (défaut : le plus récent de results/judge_runs/)",
+    )
+    args = parser.parse_args(argv)
+    try:
+        report = run(args.run_dir)
+    except (RunDirError, FileNotFoundError) as exc:
+        print(f"erreur : {exc}", file=sys.stderr)
+        return 1
+    for warning in report["warnings"]:
+        print(f"avertissement : {warning}", file=sys.stderr)
+    print(json.dumps(report["global"], ensure_ascii=False, indent=2))
+    return 0
 
 
 __all__ = [
@@ -313,6 +367,7 @@ __all__ = [
     "compute_verbosity_bias",
     "join_lengths_and_scores",
     "load_records",
+    "main",
     "pairwise_longer_wins",
     "response_lengths",
     "run",
@@ -321,5 +376,5 @@ __all__ = [
 
 
 if __name__ == "__main__":
-    # python -m src.reliability.verbosity_bias (chemins par défaut, aucun appel API)
-    print(json.dumps(run()["global"], ensure_ascii=False, indent=2))
+    # python -m src.reliability.verbosity_bias [--run-dir results/judge_runs/<run-id>]
+    sys.exit(main())
