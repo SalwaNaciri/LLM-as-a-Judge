@@ -37,7 +37,8 @@ def _placeholder(title: str, description: str, sources: list[str]) -> Callable:
         st.write({f"{name} (fichiers)": count for name, count in found.items()})
         if not any(found.values()):
             empty_state(
-                ", ".join(sources), f"Les fichiers sont attendus dans `{bundle.root}/`."
+                ", ".join(sources),
+                f"Les fichiers sont attendus dans `{bundle.root}/` (dossiers {', '.join(sources)}).",
             )
         st.info("Section en construction (issue #26).")
 

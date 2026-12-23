@@ -1,10 +1,17 @@
-"""Chargement défensif des fichiers de résultats pour le dashboard.
+"""Chargement des fichiers d'un run du juge pour le dashboard.
 
-Le dashboard ne fait aucun appel API : il lit uniquement des fichiers locaux.
-Chaque chargeur tolère l'absence de dossier, les fichiers vides ou mal formés
-(ignorés et listés dans `warnings`) et renvoie toujours un DataFrame, vide le
-cas échéant. `load_bundle` regroupe tout en un seul objet, que l'application
-met en cache une seule fois et partage entre les pages.
+Le dashboard ne fait aucun appel API : il lit uniquement les fichiers locaux
+d'UN run, ``results/judge_runs/<run-id>/`` (voir src/reliability/run_dir.py).
+
+- Dossiers obligatoires : responses/ et evaluations/. S'ils manquent (ou si
+  le run lui-même manque), ``load_bundle`` lève RunDirError avec un message
+  clair, au lieu de renvoyer des DataFrames vides.
+- Dossiers optionnels : pairwise/, rankings/ et reports/. Leur absence est
+  normale (étape non lancée) : ils sont listés dans ``missing_optional``.
+
+Les chargeurs bas niveau tolèrent les fichiers vides ou mal formés (ignorés et
+listés dans `warnings`). `load_bundle` regroupe tout en un seul objet, que
+l'application met en cache une seule fois et partage entre les pages.
 """
 
 import json
@@ -14,10 +21,11 @@ from typing import Any
 
 import pandas as pd
 
-DEFAULT_RESULTS_ROOT = Path("results")
+from src.reliability.run_dir import RUNS_ROOT, RunDirError, resolve_run_dir
+
 DEFAULT_QUESTIONS_PATH = Path("data/benchmark/benchmark.json")
 
-# Sous-dossiers de results/ et motif des fichiers lus.
+# Sous-dossiers d'un run et motif des fichiers lus.
 SOURCES = {
     "responses": ("responses", "*.json"),
     "evaluations": ("evaluations", "*.json"),
@@ -25,6 +33,8 @@ SOURCES = {
     "rankings": ("rankings", "*.json"),
 }
 REPORTS = ("human_agreement", "position_bias", "verbosity_bias", "consistency")
+REQUIRED_DIRS = ("responses", "evaluations")
+OPTIONAL_DIRS = ("pairwise", "rankings", "reports")
 
 # Les fichiers d'exemple synthétiques (ex. sample_responses.json) ne sont pas
 # des résultats réels : ils sont exclus par défaut.
@@ -45,6 +55,7 @@ class ResultsBundle:
     reports: dict[str, dict[str, Any]]
     files: dict[str, list[str]] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    missing_optional: list[str] = field(default_factory=list)
 
     def is_empty(self) -> bool:
         return self.responses.empty and self.evaluations.empty and self.pairwise.empty
@@ -129,7 +140,7 @@ def load_rankings(
 def load_reports(
     folder: str | Path, *, warnings: list[str] | None = None
 ) -> dict[str, dict[str, Any]]:
-    """Charge les rapports de fiabilité connus présents dans results/reports/."""
+    """Charge les rapports de fiabilité connus présents dans <run-dir>/reports/."""
     warnings = warnings if warnings is not None else []
     reports = {}
     for name in REPORTS:
@@ -183,16 +194,37 @@ def _with_question_meta(frame: pd.DataFrame, questions: pd.DataFrame) -> pd.Data
     return merged
 
 
+def _check_required(root: Path, include_samples: bool) -> None:
+    for name in REQUIRED_DIRS:
+        folder = root / name
+        if not folder.is_dir():
+            raise RunDirError(
+                f"dossier obligatoire manquant : {folder.as_posix()} "
+                f"(le run {root.name} n'a pas d'étape {name})"
+            )
+        if not list_files(folder, "*.json", include_samples):
+            raise RunDirError(
+                f"dossier obligatoire vide : {folder.as_posix()} (aucun fichier .json)"
+            )
+
+
 def load_bundle(
-    results_root: str | Path = DEFAULT_RESULTS_ROOT,
+    run_dir: str | Path | None = None,
     questions_path: str | Path = DEFAULT_QUESTIONS_PATH,
     *,
     include_samples: bool = False,
+    runs_root: str | Path = RUNS_ROOT,
 ) -> ResultsBundle:
-    """Charge toutes les sources ; ne lève jamais d'exception pour un fichier absent."""
-    root = Path(results_root)
+    """Charge un run (par défaut le plus récent de ``runs_root``).
+
+    Lève RunDirError si le run, responses/ ou evaluations/ manque. Les dossiers
+    optionnels absents sont listés dans ``missing_optional``.
+    """
+    root = resolve_run_dir(run_dir, runs_root)
+    _check_required(root, include_samples)
     warnings: list[str] = []
     files: dict[str, list[str]] = {}
+    missing_optional = [name for name in OPTIONAL_DIRS if not (root / name).is_dir()]
 
     questions = load_questions(questions_path, warnings=warnings)
     frames = {}
@@ -220,6 +252,7 @@ def load_bundle(
         reports=reports,
         files=files,
         warnings=warnings,
+        missing_optional=missing_optional,
     )
 
 
@@ -280,8 +313,10 @@ def apply_filters(
 
 __all__ = [
     "DEFAULT_QUESTIONS_PATH",
-    "DEFAULT_RESULTS_ROOT",
+    "OPTIONAL_DIRS",
+    "REQUIRED_DIRS",
     "ResultsBundle",
+    "RunDirError",
     "apply_filters",
     "filter_options",
     "list_files",
