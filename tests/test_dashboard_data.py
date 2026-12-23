@@ -1,7 +1,10 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from dashboard.data import (
+    RunDirError,
     apply_filters,
     filter_options,
     load_bundle,
@@ -83,11 +86,33 @@ def test_bundle_joins_question_metadata_for_filters():
     assert options["question_type"] == ["multiple_choice", "open_ended"]
 
 
-def test_bundle_with_empty_root_is_empty_but_valid(tmp_path):
-    bundle = load_bundle(tmp_path, tmp_path / "no_questions.json")
-    assert bundle.is_empty()
-    assert bundle.reports == {} and bundle.warnings == []
-    assert filter_options(bundle) == {"category": [], "question_type": [], "model": []}
+def test_bundle_missing_run_or_required_folder_raises(tmp_path):
+    with pytest.raises(RunDirError, match="introuvable"):
+        load_bundle(tmp_path / "absent", QUESTIONS)
+    with pytest.raises(RunDirError, match="aucun run"):
+        load_bundle(None, QUESTIONS, runs_root=tmp_path / "no_runs")
+    run_dir = tmp_path / "r1"
+    (run_dir / "responses").mkdir(parents=True)
+    (run_dir / "responses" / "r.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(RunDirError, match="evaluations"):
+        load_bundle(run_dir, QUESTIONS)
+    (run_dir / "evaluations").mkdir()
+    with pytest.raises(RunDirError, match="vide"):
+        load_bundle(run_dir, QUESTIONS)
+
+
+def test_bundle_lists_missing_optional_folders(tmp_path):
+    run_dir = tmp_path / "judge_runs" / "r1"
+    for name in ("responses", "evaluations"):
+        (run_dir / name).mkdir(parents=True)
+        (run_dir / name / "x.json").write_text(
+            json.dumps([{"question_id": "q001", "model": "m"}]), encoding="utf-8"
+        )
+    bundle = load_bundle(None, tmp_path / "no_questions.json", runs_root=run_dir.parent)
+    assert bundle.root.endswith("r1")
+    assert bundle.missing_optional == ["pairwise", "rankings", "reports"]
+    assert bundle.pairwise.empty and bundle.ranking.empty and bundle.reports == {}
+    assert load_bundle(RESULTS, QUESTIONS).missing_optional == []
 
 
 def test_apply_filters_on_models_categories_and_pairs():

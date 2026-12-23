@@ -193,8 +193,8 @@ def overview(bundle: ResultsBundle, filters: Filters) -> None:
     if bundle.is_empty():
         empty_state(
             "réponses, évaluations et comparaisons",
-            f"Lancez le runner, le juge et le pairwise : les fichiers sont lus dans "
-            f"`{bundle.root}/responses`, `/evaluations` et `/pairwise`.",
+            f"Le run `{bundle.root}` ne contient aucune donnée exploitable dans "
+            "`responses/`, `evaluations/` ni `pairwise/`.",
         )
         return
 
@@ -234,8 +234,8 @@ def model_comparison(bundle: ResultsBundle, filters: Filters) -> None:
     if evaluations.empty and responses.empty:
         empty_state(
             "évaluations et réponses réussies",
-            "Le juge (`evaluate_file`) écrit dans `results/evaluations/`, le runner dans "
-            "`results/responses/`.",
+            f"Aucune réponse ni évaluation réussie dans `{bundle.root}/responses/` et "
+            f"`{bundle.root}/evaluations/` pour ces filtres.",
         )
         return
 
@@ -408,12 +408,13 @@ def details(bundle: ResultsBundle, filters: Filters) -> None:
                     st.warning(f"Évaluation {row.get('status')} : {row.get('error')}")
 
 
-def _agreement_tab(report: dict[str, Any] | None) -> None:
+def _agreement_tab(report: dict[str, Any] | None, run_dir: str) -> None:
     if not report:
         empty_state(
             "accord humain/juge",
-            "Générez-le avec `python -m src.reliability."
-            "human_agreement` (notes humaines requises, voir docs/reliability).",
+            "Générez-le avec `python -m src.reliability.human_agreement "
+            f"--run-dir {run_dir}` (notes humaines requises, voir docs/reliability). "
+            f"Rapport attendu : `{run_dir}/reports/human_agreement.json`.",
         )
         return
     summary = report.get("summary", {})
@@ -459,12 +460,13 @@ def _agreement_tab(report: dict[str, Any] | None) -> None:
             _table(pd.DataFrame(per_model))
 
 
-def _position_tab(report: dict[str, Any] | None) -> None:
+def _position_tab(report: dict[str, Any] | None, run_dir: str) -> None:
     if not report:
         empty_state(
             "biais de position",
-            "Générez-le avec `python -m src.reliability."
-            "position_bias` (résultats pairwise requis).",
+            "Générez-le avec `python -m src.reliability.position_bias "
+            f"--run-dir {run_dir}` (résultats pairwise requis). "
+            f"Rapport attendu : `{run_dir}/reports/position_bias.json`.",
         )
         return
     glob = report.get("global", {})
@@ -534,7 +536,9 @@ def _verbosity_tab(
     if not report:
         empty_state(
             "biais de verbosité",
-            "Générez-le avec `python -m src.reliability.verbosity_bias`.",
+            "Générez-le avec `python -m src.reliability.verbosity_bias "
+            f"--run-dir {bundle.root}`. "
+            f"Rapport attendu : `{bundle.root}/reports/verbosity_bias.json`.",
         )
         return
     within = report.get("within_question", {}).get("overall_score", {})
@@ -602,12 +606,14 @@ def _verbosity_tab(
             )
 
 
-def _consistency_tab(report: dict[str, Any] | None) -> None:
+def _consistency_tab(report: dict[str, Any] | None, run_dir: str) -> None:
     if not report:
         empty_state(
             "cohérence",
-            "Lancez `python scripts/run_consistency.py` puis "
-            "`python -m src.reliability.consistency`.",
+            f"Lancez `python scripts/run_consistency.py --run-dir {run_dir}` puis "
+            f"`python -m src.reliability.consistency --run-dir {run_dir}`. "
+            "Un run normal du juge n'a qu'une évaluation par réponse : la cohérence "
+            "demande des évaluations répétées.",
         )
         return
     icc = report.get("icc_overall_score", {})
@@ -640,21 +646,22 @@ def _consistency_tab(report: dict[str, Any] | None) -> None:
 def reliability(bundle: ResultsBundle, filters: Filters) -> None:
     st.header("Fiabilité du juge")
     st.caption(
-        "Les rapports sont précalculés par `src/reliability/` sur toutes les données ; "
-        "les filtres de la barre latérale ne s'appliquent qu'au nuage de points de verbosité."
+        f"Les rapports sont précalculés par `src/reliability/` sur tout le run "
+        f"(`{bundle.root}/reports/`) ; les filtres de la barre latérale ne "
+        "s'appliquent qu'au nuage de points de verbosité."
     )
     reports = bundle.reports
     tabs = st.tabs(
         ["Accord humain/juge", "Biais de position", "Biais de verbosité", "Cohérence"]
     )
     with tabs[0]:
-        _agreement_tab(reports.get("human_agreement"))
+        _agreement_tab(reports.get("human_agreement"), bundle.root)
     with tabs[1]:
-        _position_tab(reports.get("position_bias"))
+        _position_tab(reports.get("position_bias"), bundle.root)
     with tabs[2]:
         _verbosity_tab(reports.get("verbosity_bias"), bundle, filters)
     with tabs[3]:
-        _consistency_tab(reports.get("consistency"))
+        _consistency_tab(reports.get("consistency"), bundle.root)
 
 
 def ranking(bundle: ResultsBundle, filters: Filters) -> None:
@@ -689,8 +696,8 @@ def ranking(bundle: ResultsBundle, filters: Filters) -> None:
     if computed.empty:
         empty_state(
             "classement",
-            "Aucun fichier `results/rankings/ranking_*.json` (save_ranking) ni résultat "
-            "pairwise réussi pour ces filtres.",
+            f"Aucun fichier `{bundle.root}/rankings/ranking_*.json` (save_ranking) ni "
+            "résultat pairwise réussi pour ces filtres.",
         )
         return
     st.caption(
