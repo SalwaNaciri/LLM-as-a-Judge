@@ -322,6 +322,18 @@ def validate_ratings(
     report = ValidationReport()
     expected = set(expected_rating_ids) if expected_rating_ids is not None else None
 
+    if not rows:
+        report.errors.append(
+            {
+                "row": None,
+                "rating_id": None,
+                "scorer": None,
+                "field": None,
+                "message": "grille vide : aucune ligne de note (fichier vide ou en-tête seul)",
+            }
+        )
+        return report
+
     required = {"rating_id", "scorer", *CRITERIA}
     present = set(rows[0].keys()) if rows else set()
     missing_columns = sorted(required - present) if rows else []
@@ -401,18 +413,40 @@ def validate_ratings(
 
 
 def unblind_ratings(
-    rows: list[dict[str, Any]], key: dict[str, dict[str, str]]
+    rows: list[dict[str, Any]],
+    key: dict[str, dict[str, str]],
+    *,
+    allow_partial: bool = False,
 ) -> list[dict[str, Any]]:
     """Rattache chaque note valide à (question_id, model) et calcule overall_score.
 
-    Lève ValueError si la validation échoue : on ne produit jamais de fichier
-    de référence à partir de notes incomplètes.
+    Lève ValueError si la validation échoue. Par défaut, chaque correcteur doit
+    aussi avoir noté TOUTES les réponses de la grille : une couverture
+    partielle ferait varier le nombre de correcteurs d'une réponse à l'autre
+    et biaiserait l'accord humain/juge. ``allow_partial=True`` lève cette
+    exigence explicitement (les réponses non notées sont alors absentes).
     """
     report = validate_ratings(rows, expected_rating_ids=list(key))
     if not report.ok:
         raise ValueError(
             f"notes invalides ({len(report.errors)} erreur(s)) : {report.errors[:3]}"
         )
+    if not allow_partial:
+        partial = {
+            scorer: entry["missing_rating_ids"]
+            for scorer, entry in report.coverage.items()
+            if entry.get("missing_rating_ids")
+        }
+        if partial:
+            details = "; ".join(
+                f"{scorer} : {len(missing)} manquante(s) ({', '.join(missing[:5])}"
+                f"{'…' if len(missing) > 5 else ''})"
+                for scorer, missing in sorted(partial.items())
+            )
+            raise ValueError(
+                f"couverture partielle, notation incomplète : {details}. "
+                "Terminez la grille ou utilisez allow_partial (--allow-partial)."
+            )
 
     records = []
     for row in rows:

@@ -3,9 +3,14 @@
 Exemples (depuis la racine du dépôt) :
 
     python scripts/human_rating.py sample
+    python scripts/human_rating.py template --run-dir results/judge_runs/2026-12-17
     python scripts/human_rating.py template --responses results/responses/<fichier>.json
     python scripts/human_rating.py validate results/human_ratings/ratings_*.csv
-    python scripts/human_rating.py unblind results/human_ratings/ratings_*.csv
+    python scripts/human_rating.py unblind results/human_ratings/ratings_*.csv [--allow-partial]
+
+`template --run-dir` note toutes les réponses jugées d'un run (dossier
+<run-dir>/responses/), sans lire evaluations/, pairwise/ ni rankings/.
+`template --responses` utilise l'échantillon de 30 questions (manifeste).
 
 Voir docs/reliability/human_rating.md pour la procédure complète.
 """
@@ -57,14 +62,42 @@ def cmd_sample(args) -> int:
     return 0
 
 
+def _run_responses(run_dir: Path) -> tuple[list[dict], int]:
+    """Réponses jugées d'un run (<run-dir>/responses/*.json) et graine du manifeste."""
+    folder = run_dir / "responses"
+    files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    if not files:
+        raise FileNotFoundError(f"aucune réponse dans {folder} : vérifiez --run-dir")
+    responses: list[dict] = []
+    for path in files:
+        data = _load(path)
+        if isinstance(data, list):
+            responses.extend(r for r in data if isinstance(r, dict))
+    manifest_path = run_dir / "manifest.json"
+    seed = DEFAULT_SEED
+    if manifest_path.is_file():
+        seed = int(_load(manifest_path).get("seed", DEFAULT_SEED))
+    return responses, seed
+
+
 def cmd_template(args) -> int:
-    manifest = _load(args.manifest)
     benchmark = _load(args.benchmark)
-    wanted = set(manifest["question_ids"])
+    if args.run_dir is not None:
+        try:
+            responses, seed = _run_responses(args.run_dir)
+        except FileNotFoundError as exc:
+            print(f"Erreur : {exc}")
+            return 1
+        wanted = {str(r.get("question_id")) for r in responses}
+    else:
+        manifest = _load(args.manifest)
+        responses, seed = _load(args.responses), manifest["seed"]
+        wanted = set(manifest["question_ids"])
     sample = [q for q in benchmark["questions"] if str(q.get("question_id")) in wanted]
-    rows, key, missing = build_rating_template(
-        sample, _load(args.responses), seed=manifest["seed"]
-    )
+    unknown = sorted(wanted - {str(q.get("question_id")) for q in sample})
+    if unknown:
+        print(f"Attention : question(s) absente(s) du benchmark : {unknown}")
+    rows, key, missing = build_rating_template(sample, responses, seed=seed)
     write_csv(rows, args.template)
     _dump(key, args.key)
     print(f"{len(rows)} réponses à noter -> {args.template} (clé : {args.key})")
@@ -76,15 +109,24 @@ def cmd_template(args) -> int:
 
 
 def _rows(paths: list[Path]) -> list[dict]:
+    """Lignes de toutes les grilles ; une grille vide (en-tête seul) est une erreur."""
     rows: list[dict] = []
     for path in paths:
-        rows.extend(read_csv(path))
+        file_rows = read_csv(path)
+        if not file_rows:
+            raise ValueError(f"{path} : grille vide (aucune ligne de note)")
+        rows.extend(file_rows)
     return rows
 
 
 def cmd_validate(args) -> int:
     key = _load(args.key)
-    report = validate_ratings(_rows(args.ratings), expected_rating_ids=list(key))
+    try:
+        rows = _rows(args.ratings)
+    except ValueError as exc:
+        print(f"Erreur : {exc}")
+        return 1
+    report = validate_ratings(rows, expected_rating_ids=list(key))
     for error in report.errors:
         print(
             f"ligne {error['row']} [{error['scorer']}] {error['rating_id']} "
@@ -97,7 +139,13 @@ def cmd_validate(args) -> int:
 
 
 def cmd_unblind(args) -> int:
-    records = unblind_ratings(_rows(args.ratings), _load(args.key))
+    try:
+        records = unblind_ratings(
+            _rows(args.ratings), _load(args.key), allow_partial=args.allow_partial
+        )
+    except ValueError as exc:
+        print(f"Erreur : {exc}")
+        return 1
     _dump(records, args.output)
     print(f"{len(records)} notes -> {args.output}")
     return 0
@@ -116,7 +164,15 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_sample)
 
     p = sub.add_parser("template", help="générer la grille à l'aveugle et la clé")
-    p.add_argument("--responses", type=Path, required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument(
+        "--run-dir",
+        type=Path,
+        help="run du juge : noter toutes ses réponses (<run-dir>/responses/)",
+    )
+    source.add_argument(
+        "--responses", type=Path, help="réponses du runner, filtrées sur l'échantillon"
+    )
     p.add_argument("--template", type=Path, default=TEMPLATE)
     p.set_defaults(func=cmd_template)
 
@@ -127,6 +183,11 @@ def main(argv=None) -> int:
     p = sub.add_parser("unblind", help="lever l'aveugle et écrire human_ratings.json")
     p.add_argument("ratings", type=Path, nargs="+")
     p.add_argument("--output", type=Path, default=OUTPUT)
+    p.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="accepter des correcteurs qui n'ont pas noté toute la grille",
+    )
     p.set_defaults(func=cmd_unblind)
 
     args = parser.parse_args(argv)

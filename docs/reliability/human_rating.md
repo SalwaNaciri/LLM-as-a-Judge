@@ -16,13 +16,25 @@ python scripts/human_rating.py sample            # seed 42, 30 questions
 
 ## 2. Blind rating grid
 
-Run this once the model runner (#7) has produced real responses:
+**From a judge run (recommended).** Rate every answer the judge scored in one run, so the human/judge agreement is computed on the same answers:
+
+```bash
+python scripts/human_rating.py template --run-dir results/judge_runs/2026-12-17
+```
+
+- Reads only `<run-dir>/responses/*.json` (24 answers for `2026-12-17`: 8 questions × 3 models). It never opens `evaluations/`, `pairwise/` or `rankings/`: do not look at them either before you finish rating.
+- The shuffle seed comes from the run's `manifest.json`.
+- Note: the `2026-12-17` run only shares `q023` with the 30-question sample above, which is why the run mode exists.
+
+**From the 30-question sample**, once the model runner (#7) has produced responses for it:
 
 ```bash
 python scripts/human_rating.py template --responses results/responses/<runner file>.json
 ```
 
-- One row per (sampled question × model) whose response has `status == "success"`.
+In both modes:
+
+- One row per (question × model) whose response has `status == "success"`.
 - Rows are shuffled with the manifest seed and renamed `R001`, `R002`, … The grid **contains no model name**.
 - `results/human_ratings/rating_template.csv`: the grid given to raters (UTF-8 with BOM, opens directly in Excel).
 - `results/human_ratings/blinding_key.json`: `rating_id -> {question_id, model}`. **Raters must not open it.** Only the person who runs `unblind` uses it.
@@ -38,7 +50,7 @@ python scripts/human_rating.py template --responses results/responses/<runner fi
    ```bash
    python scripts/human_rating.py validate results/human_ratings/ratings_*.csv
    ```
-   The command lists every error (missing score, score not between 1 and 5, unknown or duplicated `rating_id`, empty `scorer`) and the coverage of each rater. A file saved by Excel with `;` separators is accepted.
+   The command lists every error (empty or header-only file, missing score, score not between 1 and 5, unknown or duplicated `rating_id`, empty `scorer`) and the coverage of each rater. A file saved by Excel with `;` separators is accepted.
 
 ## 4. Unblinding
 
@@ -46,7 +58,7 @@ python scripts/human_rating.py template --responses results/responses/<runner fi
 python scripts/human_rating.py unblind results/human_ratings/ratings_*.csv
 ```
 
-This step refuses to run while any error remains. It writes `results/human_ratings/human_ratings.json`, with one record per (rater, answer):
+This step refuses to run while any error remains. It also refuses **partial coverage**: every rater must have rated every row of the grid, otherwise the number of raters would change from one answer to the next and bias the agreement. Pass `--allow-partial` only if you accept that on purpose (unrated rows are then absent for that rater). It writes `results/human_ratings/human_ratings.json`, with one record per (rater, answer):
 
 | Field | Content |
 | --- | --- |

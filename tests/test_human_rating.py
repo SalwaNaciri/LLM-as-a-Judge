@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -269,3 +270,66 @@ def test_unblind_refuses_invalid_ratings():
     ratings[0]["accuracy"] = "9"
     with pytest.raises(ValueError):
         unblind_ratings(ratings, key)
+
+
+def test_empty_or_header_only_grid_is_an_error(tmp_path):
+    report = validate_ratings([], expected_rating_ids=["R001"])
+    assert not report.ok and "grille vide" in report.errors[0]["message"]
+
+    from scripts.human_rating import main
+
+    _, key, _ = _grid()
+    key_path = tmp_path / "key.json"
+    key_path.write_text(json.dumps(key), encoding="utf-8")
+    header_only = tmp_path / "ratings_empty.csv"
+    write_csv([], header_only)
+    assert read_csv(header_only) == []
+    assert main(["--key", str(key_path), "validate", str(header_only)]) == 1
+    assert main(["--key", str(key_path), "unblind", str(header_only)]) == 1
+
+
+def test_unblind_refuses_partial_coverage_unless_allowed():
+    rows, key, _ = _grid()
+    ratings = filled(rows, "alice") + filled(rows[:5], "bob")
+    with pytest.raises(ValueError, match="couverture partielle"):
+        unblind_ratings(ratings, key)
+    records = unblind_ratings(ratings, key, allow_partial=True)
+    assert len(records) == len(rows) + 5
+
+
+def test_template_from_run_dir_uses_all_judged_responses(tmp_path):
+    from scripts.human_rating import main
+
+    run_dir = tmp_path / "judge_runs" / "2026-12-17"
+    (run_dir / "responses").mkdir(parents=True)
+    benchmark = {"questions": synthetic_questions()}
+    ids = [q["question_id"] for q in benchmark["questions"][:8]]
+    (run_dir / "responses" / "judge_subset.json").write_text(
+        json.dumps(responses_for(ids)), encoding="utf-8"
+    )
+    (run_dir / "manifest.json").write_text(json.dumps({"seed": 42}), encoding="utf-8")
+    bench_path = tmp_path / "benchmark.json"
+    bench_path.write_text(json.dumps(benchmark), encoding="utf-8")
+    template, key_path = tmp_path / "grid.csv", tmp_path / "key.json"
+
+    code = main(
+        [
+            "--benchmark", str(bench_path),
+            "--key", str(key_path),
+            "template", "--run-dir", str(run_dir), "--template", str(template),
+        ]
+    )  # fmt: skip
+
+    assert code == 0
+    rows = read_csv(template)
+    assert len(rows) == 24
+    assert "model" not in rows[0]
+    assert {"alpha", "beta", "gamma"} == {
+        v["model"] for v in json.loads(key_path.read_text(encoding="utf-8")).values()
+    }
+    assert (
+        main(
+            ["--key", str(key_path), "template", "--run-dir", str(tmp_path / "absent")]
+        )
+        == 1
+    )
