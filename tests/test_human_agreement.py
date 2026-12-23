@@ -9,9 +9,12 @@ from src.reliability.human_agreement import (
     compute_agreement,
     join_ratings,
     load_judge_evaluations,
+    main,
+    overall_mismatches,
     report_rows,
     run,
 )
+from src.reliability.run_dir import RunDirError
 
 
 def judge(qid, model, scores, status="success"):
@@ -124,19 +127,50 @@ def test_compute_agreement_reports_global_and_per_model_with_counts():
     assert len(report_rows(report)) == len(TARGETS) * 3
 
 
-def test_run_writes_json_and_csv_offline(tmp_path):
-    humans = [human(f"q{i}", "m", [i % 5 + 1] * 5) for i in range(6)]
-    judges = [judge(f"q{i}", "m", [(i + 1) % 5 + 1] * 5) for i in range(6)]
+def write_inputs(tmp_path, humans, judges):
     human_path = tmp_path / "human.json"
     human_path.write_text(json.dumps(humans), encoding="utf-8")
-    eval_dir = tmp_path / "evaluations"
-    eval_dir.mkdir()
-    (eval_dir / "evaluations_run.json").write_text(json.dumps(judges), encoding="utf-8")
+    run_dir = tmp_path / "judge_runs" / "r1"
+    (run_dir / "evaluations").mkdir(parents=True)
+    (run_dir / "evaluations" / "evaluations_judge_subset.json").write_text(
+        json.dumps(judges), encoding="utf-8"
+    )
+    return human_path, run_dir
 
-    out = tmp_path / "reports" / "human_agreement.json"
-    report = run(human_path, eval_dir, out)
 
+def test_run_writes_json_and_csv_inside_run_dir(tmp_path):
+    humans = [human(f"q{i}", "m", [i % 5 + 1] * 5) for i in range(6)]
+    judges = [judge(f"q{i}", "m", [(i + 1) % 5 + 1] * 5) for i in range(6)]
+    human_path, run_dir = write_inputs(tmp_path, humans, judges)
+
+    report = run(run_dir, human_path=human_path)
+
+    out = run_dir / "reports" / "human_agreement.json"
     assert out.exists() and out.with_suffix(".csv").exists()
     saved = json.loads(out.read_text(encoding="utf-8"))
     assert saved["summary"]["paired_items"] == 6 == report["global"]["accuracy"]["n"]
-    assert load_judge_evaluations(eval_dir) == judges
+    assert load_judge_evaluations(run_dir / "evaluations") == judges
+
+
+def test_missing_inputs_are_clear_errors(tmp_path, capsys):
+    human_path, run_dir = write_inputs(tmp_path, [], [])
+    with pytest.raises(FileNotFoundError, match="notes humaines"):
+        run(run_dir, human_path=tmp_path / "absent.json")
+    empty_run = tmp_path / "judge_runs" / "r2"
+    empty_run.mkdir()
+    with pytest.raises(RunDirError, match="evaluations"):
+        run(empty_run, human_path=human_path)
+    assert main(["--run-dir", str(empty_run), "--human", str(human_path)]) == 1
+    assert "evaluations" in capsys.readouterr().err
+
+
+def test_stored_overall_score_is_checked_against_recomputed_mean():
+    good = judge("q1", "m", [4, 4, 4, 4, 4])
+    good["overall_score"] = 4.0
+    bad = judge("q2", "m", [5, 5, 5, 5, 5])
+    bad["overall_score"] = 3.0
+    assert overall_mismatches([good, bad]) == [
+        {"question_id": "q2", "model": "m", "stored": 3.0, "recomputed": 5.0}
+    ]
+    report = compute_agreement([], [good, bad])
+    assert len(report["summary"]["judge_overall_mismatches"]) == 1

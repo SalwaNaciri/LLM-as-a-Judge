@@ -16,11 +16,18 @@ moyennes (et overall_score) sont arrondies à l'entier le plus proche
 (x.5 arrondi vers le haut) avant son calcul. Les cas dégénérés (moins de 2
 paires, colonne constante) renvoient None avec un drapeau explicatif au lieu de
 lever une exception.
+
+overall_score est recalculé comme la moyenne des cinq critères (même règle que
+le juge) pour les deux côtés, après moyenne des correcteurs. La valeur stockée
+par le juge est comparée à ce recalcul : les écarts sont comptés dans
+summary.judge_overall_mismatches (0 attendu).
 """
 
+import argparse
 import csv
 import json
 import math
+import sys
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,13 +37,15 @@ from scipy.stats import spearmanr
 from sklearn.metrics import cohen_kappa_score
 
 from src.judge.evaluator import SCORE_KEYS, SCORE_MAX, SCORE_MIN
+from src.reliability.run_dir import RunDirError, input_dir, reports_dir, resolve_run_dir
 
 TARGETS = (*SCORE_KEYS, "overall_score")
 MIN_PAIRS = 2
 
+OVERALL_TOLERANCE = 0.01
+
 DEFAULT_HUMAN_PATH = Path("results/human_ratings/human_ratings.json")
-DEFAULT_EVALUATIONS_DIR = Path("results/evaluations")
-DEFAULT_REPORT_PATH = Path("results/reports/human_agreement.json")
+REPORT_NAME = "human_agreement.json"
 
 
 def _load_json(path: str | Path) -> Any:
@@ -130,6 +139,29 @@ def join_ratings(
     return pairs, summary
 
 
+def overall_mismatches(judge_evaluations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Évaluations dont l'overall_score stocké diffère de la moyenne des 5 critères."""
+    mismatches = []
+    for record in judge_evaluations:
+        if record.get("status") != "success" or not _is_score(
+            record.get("overall_score")
+        ):
+            continue
+        if not all(_is_score(record.get(key)) for key in SCORE_KEYS):
+            continue
+        recomputed = sum(record[key] for key in SCORE_KEYS) / len(SCORE_KEYS)
+        if abs(record["overall_score"] - recomputed) > OVERALL_TOLERANCE:
+            mismatches.append(
+                {
+                    "question_id": record.get("question_id"),
+                    "model": record.get("model"),
+                    "stored": record["overall_score"],
+                    "recomputed": round(recomputed, 4),
+                }
+            )
+    return mismatches
+
+
 def _round_half_up(value: float) -> int:
     return math.floor(value + 0.5)
 
@@ -210,6 +242,7 @@ def compute_agreement(
 ) -> dict[str, Any]:
     """Construit le rapport complet : global, par modèle, et paires utilisées."""
     pairs, summary = join_ratings(human_ratings, judge_evaluations)
+    summary["judge_overall_mismatches"] = overall_mismatches(judge_evaluations)
     by_model: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for pair in pairs:
         by_model[pair["model"]].append(pair)
@@ -221,6 +254,7 @@ def compute_agreement(
             "judge_filter": "status == 'success' with five numeric scores",
             "kappa": "Cohen kappa, quadratic weights, labels 1-5, scores rounded half up",
             "min_pairs": MIN_PAIRS,
+            "overall_score": "mean of the five criteria, recomputed on both sides",
         },
         "summary": summary,
         "global": _metrics_by_target(pairs),
@@ -255,9 +289,7 @@ def report_rows(report: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
-def save_report(
-    report: dict[str, Any], path: str | Path = DEFAULT_REPORT_PATH
-) -> tuple[Path, Path]:
+def save_report(report: dict[str, Any], path: str | Path) -> tuple[Path, Path]:
     """Écrit le rapport JSON et un CSV résumé à côté (même nom, extension .csv)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -274,11 +306,30 @@ def save_report(
 
 
 def run(
+    run_dir: str | Path | None = None,
+    *,
     human_path: str | Path = DEFAULT_HUMAN_PATH,
-    evaluations: str | Path = DEFAULT_EVALUATIONS_DIR,
-    output_path: str | Path = DEFAULT_REPORT_PATH,
+    evaluations: str | Path | None = None,
+    output_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Charge les fichiers, calcule l'accord et sauvegarde le rapport."""
+    """Calcule l'accord humain/juge d'un run et écrit <run-dir>/reports/human_agreement.json.
+
+    ``run_dir`` vaut par défaut le run le plus récent de results/judge_runs/.
+    Lève RunDirError si le run ou son dossier evaluations/ manque, et
+    FileNotFoundError si le fichier des notes humaines est introuvable.
+    """
+    human_path = Path(human_path)
+    if not human_path.is_file():
+        raise FileNotFoundError(
+            f"notes humaines introuvables : {human_path} "
+            "(lancez d'abord scripts/human_rating.py unblind)"
+        )
+    if evaluations is None or output_path is None:
+        run_path = resolve_run_dir(run_dir)
+        if evaluations is None:
+            evaluations = input_dir(run_path, "evaluations")
+        if output_path is None:
+            output_path = reports_dir(run_path) / REPORT_NAME
     human = _load_json(human_path)
     report = compute_agreement(human, load_judge_evaluations(evaluations))
     report["inputs"] = {
@@ -289,12 +340,47 @@ def run(
     return report
 
 
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Accord entre notes humaines et juge LLM."
+    )
+    parser.add_argument(
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="dossier du run (défaut : le plus récent de results/judge_runs/)",
+    )
+    parser.add_argument(
+        "--human",
+        type=Path,
+        default=DEFAULT_HUMAN_PATH,
+        help=f"notes humaines levées de l'aveugle (défaut : {DEFAULT_HUMAN_PATH})",
+    )
+    args = parser.parse_args(argv)
+    try:
+        report = run(args.run_dir, human_path=args.human)
+    except (RunDirError, FileNotFoundError) as exc:
+        print(f"erreur : {exc}", file=sys.stderr)
+        return 1
+    mismatches = report["summary"]["judge_overall_mismatches"]
+    if mismatches:
+        print(
+            f"avertissement : {len(mismatches)} overall_score du juge différent(s) "
+            "de la moyenne des critères",
+            file=sys.stderr,
+        )
+    print(json.dumps(report["global"], ensure_ascii=False, indent=2))
+    return 0
+
+
 __all__ = [
     "TARGETS",
     "agreement_metrics",
     "compute_agreement",
     "join_ratings",
     "load_judge_evaluations",
+    "main",
+    "overall_mismatches",
     "report_rows",
     "run",
     "save_report",
@@ -302,5 +388,5 @@ __all__ = [
 
 
 if __name__ == "__main__":
-    # python -m src.reliability.human_agreement (chemins par défaut, aucun appel API)
-    print(json.dumps(run()["global"], ensure_ascii=False, indent=2))
+    # python -m src.reliability.human_agreement [--run-dir ...] [--human ...]
+    sys.exit(main())
