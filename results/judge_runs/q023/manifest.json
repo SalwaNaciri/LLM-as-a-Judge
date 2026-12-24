@@ -1,0 +1,41 @@
+{
+  "generated_at": "2026-12-17T11:05:35.109591+00:00",
+  "responses_source": "results\\test_run_3q.json",
+  "questions_source": "data\\benchmark\\benchmark.json",
+  "seed": null,
+  "requested_n": 1,
+  "selection_rule": "manual",
+  "selected_question_ids": [
+    "q023"
+  ],
+  "eligible_count": 20,
+  "selected_count": 1,
+  "models": [
+    "cohere",
+    "groq",
+    "zai"
+  ],
+  "steps": [
+    "score",
+    "pairwise",
+    "rank"
+  ],
+  "planned_calls": 9,
+  "judge_model": "groq/qwen/qwen3.8-27b",
+  "judge_params": {
+    "model": "groq/qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "judge_version": "judge-v1",
+    "max_retries": 0
+  },
+  "selected": [
+    {
+      "question_id": "q023",
+      "language": "en",
+      "question_type": "multiple_choice",
+      "category": "global_facts",
+      "difficulty": null
+    }
+  ]
+}
