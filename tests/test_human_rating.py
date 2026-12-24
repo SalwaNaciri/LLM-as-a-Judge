@@ -6,7 +6,9 @@ import pytest
 from src.reliability.human_rating import (
     CRITERIA,
     TEMPLATE_COLUMNS,
+    blinding_key_file,
     build_rating_template,
+    key_ratings,
     read_csv,
     sample_manifest,
     select_sample,
@@ -160,13 +162,38 @@ def test_template_skips_failed_responses_and_reports_missing_questions():
 def test_template_order_is_reproducible_but_shuffled():
     sample = select_sample(synthetic_questions(), size=12, seed=1)
     responses = responses_for([q["question_id"] for q in sample])
-    _, key1, _ = build_rating_template(sample, responses, seed=5)
-    _, key2, _ = build_rating_template(sample, list(reversed(responses)), seed=5)
+    _, key1, _ = build_rating_template(sample, responses, seed=5, salt="s3cret")
+    _, key2, _ = build_rating_template(
+        sample, list(reversed(responses)), seed=5, salt="s3cret"
+    )
     assert key1 == key2
     models_in_order = [entry["model"] for entry in key1.values()]
     assert models_in_order[:3] != ["alpha", "beta", "gamma"] or models_in_order[
         3:6
     ] != ["alpha", "beta", "gamma"]
+
+
+def test_public_seed_alone_does_not_reveal_the_order():
+    """La graine est commitée : sans le sel privé, l'ordre ne se reconstruit pas."""
+    sample = select_sample(synthetic_questions(), size=12, seed=1)
+    responses = responses_for([q["question_id"] for q in sample])
+    _, salted_a, _ = build_rating_template(sample, responses, seed=42, salt="a" * 32)
+    _, salted_b, _ = build_rating_template(sample, responses, seed=42, salt="b" * 32)
+    _, unsalted_1, _ = build_rating_template(sample, responses, seed=42)
+    _, unsalted_2, _ = build_rating_template(sample, responses, seed=42)
+    assert salted_a != salted_b
+    assert unsalted_1 != unsalted_2  # sans sel fourni : sel aléatoire à chaque fois
+
+
+def test_key_file_keeps_salt_and_reads_both_formats():
+    sample = select_sample(synthetic_questions(), size=12, seed=1)
+    _, key, _ = build_rating_template(
+        sample, responses_for([q["question_id"] for q in sample]), salt="x"
+    )
+    stored = blinding_key_file(key, salt="x", seed=42)
+    assert stored["salt"] == "x" and stored["seed"] == 42
+    assert key_ratings(stored) == key
+    assert key_ratings(key) == key  # ancien format plat
 
 
 def test_csv_round_trip_including_semicolon_files(tmp_path):
@@ -206,7 +233,7 @@ def test_validation_accepts_complete_ratings_and_reports_coverage():
     assert len(report.coverage["bob"]["missing_rating_ids"]) == 18
 
 
-@pytest.mark.parametrize("bad", ["0", "6", "3.5", "abc", "-1", ""])
+@pytest.mark.parametrize("bad", ["0", "6", "3.5", "abc", "-1", "", "²", "٣"])
 def test_validation_rejects_out_of_range_or_missing(bad):
     rows, key, _ = _grid()
     ratings = filled(rows, "alice")
@@ -288,6 +315,17 @@ def test_empty_or_header_only_grid_is_an_error(tmp_path):
     assert main(["--key", str(key_path), "unblind", str(header_only)]) == 1
 
 
+def test_validate_lists_every_empty_grid(tmp_path):
+    from scripts.human_rating import _rows
+
+    first, second = tmp_path / "ratings_a.csv", tmp_path / "ratings_b.csv"
+    write_csv([], first)
+    write_csv([], second)
+    with pytest.raises(ValueError) as info:
+        _rows([first, second])
+    assert "ratings_a.csv" in str(info.value) and "ratings_b.csv" in str(info.value)
+
+
 def test_unblind_refuses_partial_coverage_unless_allowed():
     rows, key, _ = _grid()
     ratings = filled(rows, "alice") + filled(rows[:5], "bob")
@@ -324,8 +362,10 @@ def test_template_from_run_dir_uses_all_judged_responses(tmp_path):
     rows = read_csv(template)
     assert len(rows) == 24
     assert "model" not in rows[0]
+    stored = json.loads(key_path.read_text(encoding="utf-8"))
+    assert len(stored["salt"]) == 32
     assert {"alpha", "beta", "gamma"} == {
-        v["model"] for v in json.loads(key_path.read_text(encoding="utf-8")).values()
+        v["model"] for v in stored["ratings"].values()
     }
     assert (
         main(
@@ -333,3 +373,43 @@ def test_template_from_run_dir_uses_all_judged_responses(tmp_path):
         )
         == 1
     )
+
+
+def test_template_from_run_dir_skips_answers_the_judge_did_not_score(tmp_path):
+    from scripts.human_rating import main
+
+    run_dir = tmp_path / "run"
+    (run_dir / "responses").mkdir(parents=True)
+    (run_dir / "evaluations").mkdir()
+    benchmark = {"questions": synthetic_questions()}
+    ids = [q["question_id"] for q in benchmark["questions"][:2]]
+    (run_dir / "responses" / "r.json").write_text(
+        json.dumps(responses_for(ids)), encoding="utf-8"
+    )
+    evaluations = [
+        {"question_id": q, "model": m, "status": "success", "overall_score": 4.0}
+        for q in ids
+        for m in ("alpha", "beta", "gamma")
+    ]
+    evaluations[0]["status"] = "error"  # le juge a échoué sur cette réponse
+    (run_dir / "evaluations" / "e.json").write_text(
+        json.dumps(evaluations), encoding="utf-8"
+    )
+    bench_path = tmp_path / "benchmark.json"
+    bench_path.write_text(json.dumps(benchmark), encoding="utf-8")
+    template, key_path = tmp_path / "grid.csv", tmp_path / "key.json"
+
+    code = main(
+        [
+            "--benchmark", str(bench_path),
+            "--key", str(key_path),
+            "template", "--run-dir", str(run_dir), "--template", str(template),
+        ]
+    )  # fmt: skip
+
+    assert code == 0
+    rows = read_csv(template)
+    assert len(rows) == 5
+    assert "overall_score" not in rows[0]
+    ratings = json.loads(key_path.read_text(encoding="utf-8"))["ratings"]
+    assert {"question_id": ids[0], "model": "alpha"} not in ratings.values()

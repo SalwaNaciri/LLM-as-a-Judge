@@ -5,7 +5,9 @@
    par catégorie et couvrant les deux types de questions ;
 2. `build_rating_template` produit une grille de notation où le nom du modèle
    est caché (identifiant opaque `rating_id`) et une clé séparée
-   rating_id -> (question_id, model) ;
+   rating_id -> (question_id, model). L'ordre est mélangé avec un sel aléatoire
+   privé, stocké seulement dans la clé : la graine publique seule ne permet pas
+   de retrouver le modèle d'une ligne ;
 3. chaque correcteur remplit sa copie de la grille (5 critères notés de 1 à 5) ;
 4. `validate_ratings` rejette les notes manquantes ou hors bornes et calcule la
    couverture par correcteur ;
@@ -18,6 +20,8 @@ Aucun appel API : ce module ne lit et n'écrit que des fichiers locaux.
 import csv
 import json
 import random
+import re
+import secrets
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -191,16 +195,26 @@ def _format_choices(choices: Any) -> str:
     )
 
 
+def new_salt() -> str:
+    """Sel aléatoire privé pour le mélange de la grille (128 bits)."""
+    return secrets.token_hex(16)
+
+
 def build_rating_template(
     sample: list[dict[str, Any]],
     responses: list[dict[str, Any]],
     seed: int = DEFAULT_SEED,
+    salt: str | None = None,
 ) -> tuple[list[dict[str, str]], dict[str, dict[str, str]], list[str]]:
     """Construit la grille de notation et la clé de levée de l'aveugle.
 
     Seules les réponses `status == "success"` non vides des questions de
-    l'échantillon sont retenues. Les lignes sont mélangées avec une graine fixe
-    pour que l'ordre ne révèle pas le modèle, puis numérotées R001, R002, ...
+    l'échantillon sont retenues. Les lignes sont mélangées avec la graine ET un
+    sel privé, puis numérotées R001, R002, ... La graine est publique (manifeste
+    commité) : sans sel, n'importe qui pourrait refaire le mélange et retrouver
+    le modèle de chaque ligne. Le sel reste donc dans la clé, jamais dans git.
+    Sans `salt`, un sel aléatoire est tiré (ordre non reproductible) ; le même
+    `salt` redonne le même ordre.
 
     Retourne (lignes de la grille, clé rating_id -> {question_id, model},
     question_ids de l'échantillon sans aucune réponse exploitable).
@@ -224,7 +238,8 @@ def build_rating_template(
         pairs.append((question_id, model, answer))
 
     pairs.sort(key=lambda item: (item[0], item[1]))
-    random.Random(seed).shuffle(pairs)
+    shuffle_salt = salt if salt is not None else new_salt()
+    random.Random(f"{seed}:{shuffle_salt}").shuffle(pairs)
 
     rows: list[dict[str, str]] = []
     key: dict[str, dict[str, str]] = {}
@@ -251,6 +266,24 @@ def build_rating_template(
     covered = {question_id for question_id, _, _ in pairs}
     missing = sorted(set(sample_by_id) - covered)
     return rows, key, missing
+
+
+def blinding_key_file(
+    key: dict[str, dict[str, str]], *, salt: str, seed: int
+) -> dict[str, Any]:
+    """Contenu du fichier de clé : correspondance, sel privé et graine."""
+    return {"seed": seed, "salt": salt, "ratings": key}
+
+
+def key_ratings(key: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """Correspondance rating_id -> {question_id, model} d'un fichier de clé.
+
+    Accepte le format actuel ({"seed", "salt", "ratings"}) et l'ancien format
+    plat (rating_id -> {...}).
+    """
+    if isinstance(key.get("ratings"), dict):
+        return key["ratings"]
+    return key
 
 
 def write_csv(
@@ -303,7 +336,8 @@ def _parse_score(value: Any) -> int | None:
         score = value
     else:
         text = str(value).strip()
-        if not text.lstrip("-").isdigit():
+        # Chiffres ASCII seulement : « ² » passe isdigit() mais fait planter int().
+        if not re.fullmatch(r"-?[0-9]+", text):
             return None
         score = int(text)
     return score if SCORE_MIN <= score <= SCORE_MAX else None
@@ -420,12 +454,14 @@ def unblind_ratings(
 ) -> list[dict[str, Any]]:
     """Rattache chaque note valide à (question_id, model) et calcule overall_score.
 
+    `key` est le fichier de clé (format actuel ou ancien, voir `key_ratings`).
     Lève ValueError si la validation échoue. Par défaut, chaque correcteur doit
     aussi avoir noté TOUTES les réponses de la grille : une couverture
     partielle ferait varier le nombre de correcteurs d'une réponse à l'autre
     et biaiserait l'accord humain/juge. ``allow_partial=True`` lève cette
     exigence explicitement (les réponses non notées sont alors absentes).
     """
+    key = key_ratings(key)
     report = validate_ratings(rows, expected_rating_ids=list(key))
     if not report.ok:
         raise ValueError(
@@ -481,8 +517,11 @@ __all__ = [
     "RATING_FIELDS",
     "TEMPLATE_COLUMNS",
     "ValidationReport",
+    "blinding_key_file",
     "build_rating_template",
+    "key_ratings",
     "load_human_ratings",
+    "new_salt",
     "read_csv",
     "sample_manifest",
     "select_sample",
