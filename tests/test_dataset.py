@@ -2,6 +2,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 # Allow tests to import the project from the src directory.
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -39,6 +41,17 @@ def test_normalize_custom_questions():
         assert question["evaluation_criteria"]
 
 
+RAW_DATA_AVAILABLE = all(
+    (PROJECT_ROOT / "data" / "raw" / "eu_mmlu" / config).exists()
+    for config in ("EN_GB", "FR_FR")
+)
+requires_raw_data = pytest.mark.skipif(
+    not RAW_DATA_AVAILABLE,
+    reason="EU-MMLU raw data is not available locally.",
+)
+
+
+@requires_raw_data
 def test_load_eu_mmlu_english():
     questions = load_eu_mmlu_questions("EN_GB")
 
@@ -56,6 +69,7 @@ def test_load_eu_mmlu_english():
         )
 
 
+@requires_raw_data
 def test_load_eu_mmlu_french():
     questions = load_eu_mmlu_questions("FR_FR")
 
@@ -68,6 +82,7 @@ def test_load_eu_mmlu_french():
         assert question["correct_choice_index"] in range(4)
 
 
+@requires_raw_data
 def test_eu_mmlu_sampling_is_reproducible():
     first = load_eu_mmlu_questions("EN_GB")
     second = load_eu_mmlu_questions("EN_GB")
@@ -78,6 +93,7 @@ def test_eu_mmlu_sampling_is_reproducible():
     assert first_ids == second_ids
 
 
+@requires_raw_data
 def test_build_benchmark():
     benchmark = build_benchmark()
 

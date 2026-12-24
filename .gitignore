@@ -254,10 +254,13 @@ data/sample/*.jsonl
 
 !data/sample/benchmark_dataset.jsonl
 
-# Generated results (keep tracked samples and judge-run manifests)
+# Generated results (keep tracked samples, default benchmark output and judge-run manifests)
 results/**
+results/*
 !results/responses/
+results/responses/*
 !results/responses/sample_responses.json
+!results/responses/benchmark_responses.json
 !results/human_ratings/
 !results/human_ratings/sample_manifest.json
 !results/judge_runs/
