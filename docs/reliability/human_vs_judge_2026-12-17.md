@@ -65,7 +65,51 @@ sur le run `results/judge_runs/2026-12-17/`.
 - **Classement des modèles.** Le juge place groq premier ; l'humain place zai
   premier, avec des écarts faibles (0,17 point au plus).
 
-## 4. Limites
+## 4. Biais du juge sur le même run
+
+Calculés avec `src.reliability.position_bias` (#31) et
+`src.reliability.verbosity_bias` (#32) sur `results/judge_runs/2026-12-17/`.
+
+### Biais de position (comparaisons par paires)
+
+| Mesure | Valeur | IC 95 % |
+|---|---|---|
+| Comparaisons | 48 (24 paires × 2 ordres) | |
+| Verdict qui change quand on inverse l'ordre | 2/24 = 8,3 % | [2,3 % ; 25,9 %] |
+| Victoires de la position A (hors égalités) | 15/31 = 48,4 % | [32,0 % ; 65,2 %] |
+| Égalités | 17/48 = 35,4 % | |
+
+Pas de biais de position détecté : la position A gagne environ une fois sur
+deux (test binomial contre 50 % : p = 1,0) et le verdict reste stable dans
+92 % des paires.
+
+### Biais de verbosité
+
+Longueur mesurée en `output_tokens` (24/24 réponses).
+
+| Analyse | Résultat |
+|---|---|
+| Notation individuelle : Spearman(longueur, score global) | ρ = −0,15 (p = 0,50) |
+| Même chose à l'intérieur de chaque question | ρ = 0,01 (p = 0,95) |
+| Plus longue moins plus courte réponse, par question | −0,15 point (d de Cohen = −0,29) |
+| **Comparaisons par paires : la réponse la plus longue gagne** | **22/31 = 71 %**, IC 95 % [53 % ; 84 %], p = 0,029 |
+
+- **En notation individuelle**, la longueur n'augmente pas la note. Le juge
+  ne récompense pas la longueur ; il ne la pénalise pas non plus, ce qui
+  rejoint l'accord faible avec l'humain sur la complétude et la clarté.
+- **En comparaison par paires**, le juge préfère la réponse la plus longue
+  dans 71 % des verdicts non nuls, significativement plus que 50 %. cohere, le
+  modèle le plus court (320 tokens en moyenne, contre 488 pour groq et 987
+  pour zai), ne gagne aucune comparaison (0 victoire, 11 défaites), alors
+  qu'en notation individuelle il a la même moyenne que zai (4,83). La
+  notation humaine ne montre pas un tel écart (cohere 4,33, zai 4,50).
+
+### Cohérence
+
+Non mesurable sur ce run : chaque réponse n'a été évaluée qu'une fois. Le
+test de cohérence (#33) demande plusieurs évaluations répétées.
+
+## 5. Limites
 
 - **Un seul annotateur** : on ne peut pas mesurer l'accord entre humains.
 - **24 réponses seulement** : c'est une vérification du pipeline, pas une
