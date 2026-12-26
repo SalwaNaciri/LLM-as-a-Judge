@@ -1,0 +1,766 @@
+{
+ "generated_at": "2026-12-09T00:00:00+00:00",
+ "method": {
+  "icc": "ICC(1,1), one-way random effects, on overall_score",
+  "unstable": "any criterion range >= 2 or overall_score range >= 0.4",
+  "std": "sample standard deviation across repeats"
+ },
+ "summary": {
+  "records": 36,
+  "successful_records": 36,
+  "failed_excluded": 0,
+  "items_with_repeats": 12,
+  "run_ids": [
+   "fixture"
+  ],
+  "judge_params": [],
+  "fixed_params": true
+ },
+ "global": {
+  "items": 12,
+  "accuracy": {
+   "mean_std": 0.0962,
+   "exact_match_rate": 0.9167
+  },
+  "relevance": {
+   "mean_std": 0.0962,
+   "exact_match_rate": 0.9167
+  },
+  "completeness": {
+   "mean_std": 0.0962,
+   "exact_match_rate": 0.9167
+  },
+  "clarity": {
+   "mean_std": 0.0962,
+   "exact_match_rate": 0.9167
+  },
+  "instruction_following": {
+   "mean_std": 0.0962,
+   "exact_match_rate": 0.9167
+  },
+  "overall_score": {
+   "mean_std": 0.0962,
+   "exact_match_rate": 0.9167
+  },
+  "unstable_items": 1
+ },
+ "per_model": {
+  "model_alpha": {
+   "items": 4,
+   "accuracy": {
+    "mean_std": 0.2887,
+    "exact_match_rate": 0.75
+   },
+   "relevance": {
+    "mean_std": 0.2887,
+    "exact_match_rate": 0.75
+   },
+   "completeness": {
+    "mean_std": 0.2887,
+    "exact_match_rate": 0.75
+   },
+   "clarity": {
+    "mean_std": 0.2887,
+    "exact_match_rate": 0.75
+   },
+   "instruction_following": {
+    "mean_std": 0.2887,
+    "exact_match_rate": 0.75
+   },
+   "overall_score": {
+    "mean_std": 0.2887,
+    "exact_match_rate": 0.75
+   },
+   "unstable_items": 1
+  },
+  "model_beta": {
+   "items": 4,
+   "accuracy": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "relevance": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "completeness": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "clarity": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "instruction_following": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "overall_score": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "unstable_items": 0
+  },
+  "model_gamma": {
+   "items": 4,
+   "accuracy": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "relevance": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "completeness": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "clarity": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "instruction_following": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "overall_score": {
+    "mean_std": 0.0,
+    "exact_match_rate": 1.0
+   },
+   "unstable_items": 0
+  }
+ },
+ "icc_overall_score": {
+  "value": 0.8653,
+  "items": 12,
+  "k": 3
+ },
+ "unstable_items": [
+  {
+   "question_id": "q022",
+   "model": "model_alpha",
+   "overall_scores": [
+    3.4,
+    1.4,
+    3.4
+   ],
+   "unstable_on": [
+    "accuracy",
+    "relevance",
+    "completeness",
+    "clarity",
+    "instruction_following",
+    "overall_score"
+   ]
+  }
+ ],
+ "items": [
+  {
+   "question_id": "q001",
+   "model": "model_alpha",
+   "repeats": 3,
+   "overall_scores": [
+    3.8,
+    3.8,
+    3.8
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 3.8,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  },
+  {
+   "question_id": "q001",
+   "model": "model_beta",
+   "repeats": 3,
+   "overall_scores": [
+    2.8,
+    2.8,
+    2.8
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 2.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 2.8,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  },
+  {
+   "question_id": "q001",
+   "model": "model_gamma",
+   "repeats": 3,
+   "overall_scores": [
+    4.6,
+    4.6,
+    4.6
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 4.6,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  },
+  {
+   "question_id": "q002",
+   "model": "model_alpha",
+   "repeats": 3,
+   "overall_scores": [
+    3.4,
+    3.4,
+    3.4
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 3.4,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  },
+  {
+   "question_id": "q002",
+   "model": "model_beta",
+   "repeats": 3,
+   "overall_scores": [
+    2.8,
+    2.8,
+    2.8
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 2.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 2.8,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  },
+  {
+   "question_id": "q002",
+   "model": "model_gamma",
+   "repeats": 3,
+   "overall_scores": [
+    4.8,
+    4.8,
+    4.8
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 4.8,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  },
+  {
+   "question_id": "q021",
+   "model": "model_alpha",
+   "repeats": 3,
+   "overall_scores": [
+    3.6,
+    3.6,
+    3.6
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 3.6,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  },
+  {
+   "question_id": "q021",
+   "model": "model_beta",
+   "repeats": 3,
+   "overall_scores": [
+    2.8,
+    2.8,
+    2.8
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 2.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 2.8,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  },
+  {
+   "question_id": "q021",
+   "model": "model_gamma",
+   "repeats": 3,
+   "overall_scores": [
+    4.6,
+    4.6,
+    4.6
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 4.6,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  },
+  {
+   "question_id": "q022",
+   "model": "model_alpha",
+   "repeats": 3,
+   "overall_scores": [
+    3.4,
+    1.4,
+    3.4
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 2.3333,
+     "std": 1.1547,
+     "range": 2.0,
+     "exact_match": false
+    },
+    "relevance": {
+     "mean": 3.3333,
+     "std": 1.1547,
+     "range": 2.0,
+     "exact_match": false
+    },
+    "completeness": {
+     "mean": 3.3333,
+     "std": 1.1547,
+     "range": 2.0,
+     "exact_match": false
+    },
+    "clarity": {
+     "mean": 2.3333,
+     "std": 1.1547,
+     "range": 2.0,
+     "exact_match": false
+    },
+    "instruction_following": {
+     "mean": 2.3333,
+     "std": 1.1547,
+     "range": 2.0,
+     "exact_match": false
+    },
+    "overall_score": {
+     "mean": 2.7333,
+     "std": 1.1547,
+     "range": 2.0,
+     "exact_match": false
+    }
+   },
+   "unstable": true,
+   "unstable_on": [
+    "accuracy",
+    "relevance",
+    "completeness",
+    "clarity",
+    "instruction_following",
+    "overall_score"
+   ]
+  },
+  {
+   "question_id": "q022",
+   "model": "model_beta",
+   "repeats": 3,
+   "overall_scores": [
+    2.8,
+    2.8,
+    2.8
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 2.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 3.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 2.8,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  },
+  {
+   "question_id": "q022",
+   "model": "model_gamma",
+   "repeats": 3,
+   "overall_scores": [
+    4.8,
+    4.8,
+    4.8
+   ],
+   "stats": {
+    "accuracy": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "relevance": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "completeness": {
+     "mean": 4.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "clarity": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "instruction_following": {
+     "mean": 5.0,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    },
+    "overall_score": {
+     "mean": 4.8,
+     "std": 0.0,
+     "range": 0.0,
+     "exact_match": true
+    }
+   },
+   "unstable": false,
+   "unstable_on": []
+  }
+ ]
+}
