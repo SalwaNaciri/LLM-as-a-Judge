@@ -260,6 +260,7 @@ results/**
 !results/responses/sample_responses.json
 !results/human_ratings/
 !results/human_ratings/sample_manifest.json
+!results/human_ratings/human_ratings_*.json
 !results/judge_runs/
 !results/judge_runs/**/
 !results/judge_runs/.gitkeep
