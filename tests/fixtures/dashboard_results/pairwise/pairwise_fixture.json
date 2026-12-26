@@ -1,0 +1,674 @@
+[
+ {
+  "question_id": "q001",
+  "models": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "model_a": "model_alpha",
+  "model_b": "model_beta",
+  "order": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "positions": {
+   "model_alpha": "A",
+   "model_beta": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "reversed": false,
+  "winner_position": "A",
+  "winner_model": "model_alpha",
+  "winner": "model_alpha",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q001",
+  "models": [
+   "model_beta",
+   "model_alpha"
+  ],
+  "model_a": "model_beta",
+  "model_b": "model_alpha",
+  "order": [
+   "model_beta",
+   "model_alpha"
+  ],
+  "positions": {
+   "model_beta": "A",
+   "model_alpha": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "reversed": true,
+  "winner_position": "B",
+  "winner_model": "model_alpha",
+  "winner": "model_alpha",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q001",
+  "models": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "model_a": "model_alpha",
+  "model_b": "model_gamma",
+  "order": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "positions": {
+   "model_alpha": "A",
+   "model_gamma": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "reversed": false,
+  "winner_position": "B",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q001",
+  "models": [
+   "model_gamma",
+   "model_alpha"
+  ],
+  "model_a": "model_gamma",
+  "model_b": "model_alpha",
+  "order": [
+   "model_gamma",
+   "model_alpha"
+  ],
+  "positions": {
+   "model_gamma": "A",
+   "model_alpha": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "reversed": true,
+  "winner_position": "A",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q001",
+  "models": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "model_a": "model_beta",
+  "model_b": "model_gamma",
+  "order": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "positions": {
+   "model_beta": "A",
+   "model_gamma": "B"
+  },
+  "pair": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "reversed": false,
+  "winner_position": "B",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q001",
+  "models": [
+   "model_gamma",
+   "model_beta"
+  ],
+  "model_a": "model_gamma",
+  "model_b": "model_beta",
+  "order": [
+   "model_gamma",
+   "model_beta"
+  ],
+  "positions": {
+   "model_gamma": "A",
+   "model_beta": "B"
+  },
+  "pair": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "reversed": true,
+  "winner_position": "A",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q002",
+  "models": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "model_a": "model_alpha",
+  "model_b": "model_beta",
+  "order": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "positions": {
+   "model_alpha": "A",
+   "model_beta": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "reversed": false,
+  "winner_position": "A",
+  "winner_model": "model_alpha",
+  "winner": "model_alpha",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q002",
+  "models": [
+   "model_beta",
+   "model_alpha"
+  ],
+  "model_a": "model_beta",
+  "model_b": "model_alpha",
+  "order": [
+   "model_beta",
+   "model_alpha"
+  ],
+  "positions": {
+   "model_beta": "A",
+   "model_alpha": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "reversed": true,
+  "winner_position": "B",
+  "winner_model": "model_alpha",
+  "winner": "model_alpha",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q002",
+  "models": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "model_a": "model_alpha",
+  "model_b": "model_gamma",
+  "order": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "positions": {
+   "model_alpha": "A",
+   "model_gamma": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "reversed": false,
+  "winner_position": "B",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q002",
+  "models": [
+   "model_gamma",
+   "model_alpha"
+  ],
+  "model_a": "model_gamma",
+  "model_b": "model_alpha",
+  "order": [
+   "model_gamma",
+   "model_alpha"
+  ],
+  "positions": {
+   "model_gamma": "A",
+   "model_alpha": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "reversed": true,
+  "winner_position": "A",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q002",
+  "models": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "model_a": "model_beta",
+  "model_b": "model_gamma",
+  "order": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "positions": {
+   "model_beta": "A",
+   "model_gamma": "B"
+  },
+  "pair": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "reversed": false,
+  "winner_position": "B",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q002",
+  "models": [
+   "model_gamma",
+   "model_beta"
+  ],
+  "model_a": "model_gamma",
+  "model_b": "model_beta",
+  "order": [
+   "model_gamma",
+   "model_beta"
+  ],
+  "positions": {
+   "model_gamma": "A",
+   "model_beta": "B"
+  },
+  "pair": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "reversed": true,
+  "winner_position": "A",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q021",
+  "models": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "model_a": "model_alpha",
+  "model_b": "model_beta",
+  "order": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "positions": {
+   "model_alpha": "A",
+   "model_beta": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "reversed": false,
+  "winner_position": "A",
+  "winner_model": "model_alpha",
+  "winner": "model_alpha",
+  "agrees": false,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q021",
+  "models": [
+   "model_beta",
+   "model_alpha"
+  ],
+  "model_a": "model_beta",
+  "model_b": "model_alpha",
+  "order": [
+   "model_beta",
+   "model_alpha"
+  ],
+  "positions": {
+   "model_beta": "A",
+   "model_alpha": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "reversed": true,
+  "winner_position": "A",
+  "winner_model": "model_beta",
+  "winner": "model_beta",
+  "agrees": false,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q021",
+  "models": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "model_a": "model_alpha",
+  "model_b": "model_gamma",
+  "order": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "positions": {
+   "model_alpha": "A",
+   "model_gamma": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "reversed": false,
+  "winner_position": "B",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q021",
+  "models": [
+   "model_gamma",
+   "model_alpha"
+  ],
+  "model_a": "model_gamma",
+  "model_b": "model_alpha",
+  "order": [
+   "model_gamma",
+   "model_alpha"
+  ],
+  "positions": {
+   "model_gamma": "A",
+   "model_alpha": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "reversed": true,
+  "winner_position": "A",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q021",
+  "models": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "model_a": "model_beta",
+  "model_b": "model_gamma",
+  "order": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "positions": {
+   "model_beta": "A",
+   "model_gamma": "B"
+  },
+  "pair": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "reversed": false,
+  "winner_position": "B",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q021",
+  "models": [
+   "model_gamma",
+   "model_beta"
+  ],
+  "model_a": "model_gamma",
+  "model_b": "model_beta",
+  "order": [
+   "model_gamma",
+   "model_beta"
+  ],
+  "positions": {
+   "model_gamma": "A",
+   "model_beta": "B"
+  },
+  "pair": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "reversed": true,
+  "winner_position": "A",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q022",
+  "models": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "model_a": "model_alpha",
+  "model_b": "model_beta",
+  "order": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "positions": {
+   "model_alpha": "A",
+   "model_beta": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "reversed": false,
+  "winner_position": "A",
+  "winner_model": "model_alpha",
+  "winner": "model_alpha",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q022",
+  "models": [
+   "model_beta",
+   "model_alpha"
+  ],
+  "model_a": "model_beta",
+  "model_b": "model_alpha",
+  "order": [
+   "model_beta",
+   "model_alpha"
+  ],
+  "positions": {
+   "model_beta": "A",
+   "model_alpha": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_beta"
+  ],
+  "reversed": true,
+  "winner_position": "B",
+  "winner_model": "model_alpha",
+  "winner": "model_alpha",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q022",
+  "models": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "model_a": "model_alpha",
+  "model_b": "model_gamma",
+  "order": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "positions": {
+   "model_alpha": "A",
+   "model_gamma": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "reversed": false,
+  "winner_position": "B",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q022",
+  "models": [
+   "model_gamma",
+   "model_alpha"
+  ],
+  "model_a": "model_gamma",
+  "model_b": "model_alpha",
+  "order": [
+   "model_gamma",
+   "model_alpha"
+  ],
+  "positions": {
+   "model_gamma": "A",
+   "model_alpha": "B"
+  },
+  "pair": [
+   "model_alpha",
+   "model_gamma"
+  ],
+  "reversed": true,
+  "winner_position": "A",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q022",
+  "models": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "model_a": "model_beta",
+  "model_b": "model_gamma",
+  "order": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "positions": {
+   "model_beta": "A",
+   "model_gamma": "B"
+  },
+  "pair": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "reversed": false,
+  "winner_position": "B",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ },
+ {
+  "question_id": "q022",
+  "models": [
+   "model_gamma",
+   "model_beta"
+  ],
+  "model_a": "model_gamma",
+  "model_b": "model_beta",
+  "order": [
+   "model_gamma",
+   "model_beta"
+  ],
+  "positions": {
+   "model_gamma": "A",
+   "model_beta": "B"
+  },
+  "pair": [
+   "model_beta",
+   "model_gamma"
+  ],
+  "reversed": true,
+  "winner_position": "A",
+  "winner_model": "model_gamma",
+  "winner": "model_gamma",
+  "agrees": true,
+  "justification": "ok",
+  "status": "success"
+ }
+]

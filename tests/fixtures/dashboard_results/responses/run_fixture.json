@@ -1,0 +1,166 @@
+[
+ {
+  "question_id": "q001",
+  "model": "model_alpha",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 1.579,
+  "input_tokens": 40,
+  "output_tokens": 63,
+  "cost_usd": 0.0004,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q001",
+  "model": "model_beta",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 1.259,
+  "input_tokens": 40,
+  "output_tokens": 53,
+  "cost_usd": 0.0001,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q001",
+  "model": "model_gamma",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 2.07,
+  "input_tokens": 40,
+  "output_tokens": 74,
+  "cost_usd": 0.001,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q002",
+  "model": "model_alpha",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 1.605,
+  "input_tokens": 40,
+  "output_tokens": 65,
+  "cost_usd": 0.0004,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q002",
+  "model": "model_beta",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 0.965,
+  "input_tokens": 40,
+  "output_tokens": 55,
+  "cost_usd": 0.0001,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q002",
+  "model": "model_gamma",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 2.32,
+  "input_tokens": 40,
+  "output_tokens": 74,
+  "cost_usd": 0.001,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q021",
+  "model": "model_alpha",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 1.231,
+  "input_tokens": 40,
+  "output_tokens": 62,
+  "cost_usd": 0.0004,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q021",
+  "model": "model_beta",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 1.212,
+  "input_tokens": 40,
+  "output_tokens": 55,
+  "cost_usd": 0.0001,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q021",
+  "model": "model_gamma",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 2.122,
+  "input_tokens": 40,
+  "output_tokens": 72,
+  "cost_usd": 0.001,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q022",
+  "model": "model_alpha",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 1.319,
+  "input_tokens": 40,
+  "output_tokens": 61,
+  "cost_usd": 0.0004,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q022",
+  "model": "model_beta",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 1.238,
+  "input_tokens": 40,
+  "output_tokens": 52,
+  "cost_usd": 0.0001,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q022",
+  "model": "model_gamma",
+  "response": "mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot mot",
+  "latency_s": 2.062,
+  "input_tokens": 40,
+  "output_tokens": 75,
+  "cost_usd": 0.001,
+  "status": "success",
+  "params": {
+   "temperature": 0.7
+  }
+ },
+ {
+  "question_id": "q002",
+  "model": "model_beta",
+  "response": null,
+  "status": "timeout",
+  "latency_s": 30.0,
+  "cost_usd": 0.0
+ }
+]
