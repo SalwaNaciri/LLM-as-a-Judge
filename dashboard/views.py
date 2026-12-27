@@ -1,4 +1,5 @@
-"""Sections du dashboard : vue d'ensemble, comparaison, détails, fiabilité, classement.
+"""Sections du dashboard : vue d'ensemble, comparaison, détails, fiabilité, classement,
+test en direct (dashboard/live.py).
 
 Chaque section lit uniquement le `ResultsBundle` chargé une fois par l'app,
 applique les filtres partagés et affiche un message d'aide quand une source
@@ -14,6 +15,7 @@ import plotly.express as px
 import streamlit as st
 
 from dashboard.data import ResultsBundle, apply_filters
+from dashboard.live import live_test
 
 CRITERIA = ["accuracy", "relevance", "completeness", "clarity", "instruction_following"]
 SCORES = [*CRITERIA, "overall_score"]
@@ -752,4 +754,5 @@ SECTIONS: dict[str, Callable[[ResultsBundle, Filters], None]] = {
     "Détails": details,
     "Fiabilité du juge": reliability,
     "Classement": ranking,
+    "Test en direct": live_test,
 }
