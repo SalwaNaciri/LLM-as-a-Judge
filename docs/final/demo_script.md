@@ -59,7 +59,7 @@ python scripts/validate_benchmark.py
 | 6:15–7:45 | Reliability and biases | 10–11 | Accuracy agreement strong, overall moderate; +0.45 leniency; no clear position bias; pairwise length signal. |
 | 7:45–8:30 | Synthesis | 12 | RQ1–RQ4 answers with the pilot caveat. |
 | 8:30–10:30 | Offline CLI and dashboard | 11 → dashboard → 15 | Run reliability commands, show Streamlit sections. |
-| 10:30–11:30 | Pending LoRA, limits, conclusion | 13–15 | Trained result remains **TODO**; next steps; close. |
+| 10:30–11:30 | LoRA fine-tuning, limits, conclusion | 13–15 | Final LoRA result on 448 validation examples; next steps; close. |
 | 11:30–12:00 | Questions | 15 | Use backup answers below. |
 
 ## 3. Detailed talk track
@@ -149,7 +149,7 @@ Optional honest negative check:
 python -m src.reliability.consistency --run-dir results/judge_runs/2026-12-17
 ```
 
-This stops with an explanation (exit code 1) asking for repeated evaluations from `scripts/run_consistency.py`. Frame it as the known `TODO`/pending result, then move on; do not run the API consistency script.
+This stops with an explanation (exit code 1) asking for repeated evaluations from `scripts/run_consistency.py`. Frame it as a known gap (not measured in this pilot), then move on; do not run the API consistency script.
 
 ### 4.2 Launch the dashboard
 
@@ -172,8 +172,8 @@ Stop the server with `Ctrl+C` when finished.
 
 ## 5. Closing (slides 13–15)
 
-- **Slide 13 — LoRA experiment:** separate Colab fine-tuning of `Qwen2.5-1.5B-Instruct` on `nvidia/HelpSteer2` preference data (8,677 train / 448 validation, English; LoRA r = 16; one pass). Baselines: 43.1% agreement and 42.4% always-“B”. There is no reference answer in this dataset. The trained result remains **TODO** and is not part of the pilot.
-- **Slide 14 — Limitations and next steps:** pilot scale, single rater, leniency/ceiling, missing consistency, incomplete cost/latency, selection-evidence gaps, and pending LoRA result; then the six next steps.
+- **Slide 13 — LoRA experiment:** separate Colab fine-tuning of `Qwen2.5-1.5B-Instruct` on `nvidia/HelpSteer2` preference data (8,677 train / 448 validation, English; LoRA r = 16; one pass). Baselines: 43.1% agreement and 42.4% always-“B”. There is no reference answer in this dataset. On the 448 validation examples, agreement rises to 53.8% after training (+10.7 points). Limits: single run, English only, 1.5B model, not integrated into the pipeline, not compared with the Qwen 3.8 judge. This experiment is separate from the pilot.
+- **Slide 14 — Limitations and next steps:** pilot scale, single rater, leniency/ceiling, missing consistency, incomplete cost/latency, selection-evidence gaps, and LoRA experiment limits; then the six next steps.
 - **Slide 15 — Conclusion:** the project delivers a working end-to-end pipeline, but the pilot validates methodology rather than final reliability. Invite questions.
 
 ## 6. Q&A backup
@@ -185,8 +185,8 @@ Stop the server with `Ctrl+C` when finished.
 - **Why no consistency number?** No repeated evaluations exist in the run; the CLI correctly stops and explains how to generate them. Repeats require extra API calls and are a next step.
 - **Why can’t you pick a quality/cost winner?** `cost_usd` is present only for cohere, missing for groq, and zero for zai; there is no dated pricing table. Latency is also a single measurement per answer.
 - **Why are the judge prompts French?** They were implemented in French in `src/judge/prompts.py`; JSON keys remain English and justifications are requested in the question language. This is documented for reproducibility.
-- **What is still missing from the model-selection rationale?** The report records identifiers, parameters, and separation, but pre-selection quality, pricing, licensing, availability, and latency evidence are not in the repository and are marked `TODO`.
-- **What is the LoRA experiment for?** It tests whether a small fine-tuned pairwise judge can learn preference judgment without a reference answer; the trained result is pending (`TODO`).
+- **What is still missing from the model-selection rationale?** The report records identifiers, parameters, and separation, but pre-selection quality, pricing, licensing, availability, and latency evidence are not in the repository and are marked as not documented.
+- **What is the LoRA experiment for?** It tests whether a small fine-tuned pairwise judge can learn preference judgment without a reference answer; agreement rose from 43.1% to 53.8% on 448 validation examples (single run, English only).
 
 ## 7. Fallbacks
 

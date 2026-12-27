@@ -2,7 +2,7 @@
 
 **Date du rapport :** 2026-12-27  
 **Projet :** Module Machine Learning & Deep Learning, Master Big Data & Cloud Computing (BD2C), FSAC, Université Hassan II Casablanca  
-**Équipe :** Hiba (jeu de données et exécution des modèles), Salwa (juge LLM), Chaimaa (fiabilité et tableau de bord)  
+**Équipe :** Hiba (jeu de données et exécution des modèles), Salwa (juge LLM et expérience de fine-tuning LoRA), Chaimaa (fiabilité et tableau de bord)  
 **Statut :** évaluation pilote et livrables finaux (issue #27)
 
 ## 1. Résumé exécutif
@@ -108,19 +108,19 @@ Les versions de prompts enregistrées pour l'exécution pilote sont `judge-scori
 
 ### 4.2 Justification du choix
 
-Les critères de sélection spécifiés pour les livrables finaux sont la **qualité, le coût, la latence, la disponibilité et les licences**. Le dépôt enregistre les identifiants finaux des modèles, les mappings LiteLLM des fournisseurs et les paramètres de génération, mais il ne contient **pas** de justification écrite de la présélection ni de notes sur les tarifs ou licences des fournisseurs. Les anciennes entrées de configuration pour SambaNova et Gemini ont été remplacées par Z.AI et Cohere dans la PR #37 (`b5e2ba7`), sans justification dans le message de commit. Pour éviter d'inventer des faits, les éléments manquants sont consignés ici comme `TODO` :
+Les critères de sélection spécifiés pour les livrables finaux sont la **qualité, le coût, la latence, la disponibilité et les licences**. Le dépôt enregistre les identifiants finaux des modèles, les mappings LiteLLM des fournisseurs et les paramètres de génération, mais il ne contient **pas** de justification écrite de la présélection ni de notes sur les tarifs ou licences des fournisseurs. Les anciennes entrées de configuration pour SambaNova et Gemini ont été remplacées par Z.AI et Cohere dans la PR #37 (`b5e2ba7`), sans justification dans le message de commit. Pour éviter d'inventer des faits, les éléments manquants sont indiqués ci-dessous comme non documentés :
 
 | Critère | Éléments de preuve dans le dépôt | Statut |
 | --- | --- | --- |
-| Qualité | Aucune comparaison de benchmark antérieure à la sélection n'est enregistrée ; les résultats pilotes ci-dessous sont postérieurs à la sélection et ne couvrent que 8 questions. | `TODO` (documenter pourquoi ces trois modèles ont été choisis) |
-| Coût | Aucun tableau de tarifs des fournisseurs avec date n'est enregistré. Le champ `cost_usd` du pilote est renseigné pour cohere, `null` pour groq et `0.0` pour zai. | `TODO` (enregistrer les tarifs et la date ; compléter la mesure du coût) |
-| Latence | Aucune comparaison de latence antérieure à la sélection n'est enregistrée. Latences moyennes observées dans le pilote (n = 8 par modèle) : cohere 4,23 s, groq 1,37 s, zai 65,90 s. | `TODO` (enregistrer la justification de la latence de présélection ; la mesure pilote n'est pas répétée) |
-| Disponibilité | Trois fournisseurs distincts sont configurés ; les 24 réponses du pilote jugé sont toutes réussies. Une comparaison plus large de disponibilité et de limites de débit n'est pas documentée. | `TODO` (enregistrer l'évaluation de la disponibilité) |
-| Licences | Aucune note sur les licences ou conditions d'utilisation n'est enregistrée dans le dépôt. | `TODO` (enregistrer les licences et conditions des modèles) |
+| Qualité | Aucune comparaison de benchmark antérieure à la sélection n'est enregistrée ; les résultats pilotes ci-dessous sont postérieurs à la sélection et ne couvrent que 8 questions. | Non documenté |
+| Coût | Aucun tableau de tarifs des fournisseurs avec date n'est enregistré. Le champ `cost_usd` du pilote est renseigné pour cohere, `null` pour groq et `0.0` pour zai. | Non documenté |
+| Latence | Aucune comparaison de latence antérieure à la sélection n'est enregistrée. Latences moyennes observées dans le pilote (n = 8 par modèle) : cohere 4,23 s, groq 1,37 s, zai 65,90 s. | Non documenté |
+| Disponibilité | Trois fournisseurs distincts sont configurés ; les 24 réponses du pilote jugé sont toutes réussies. Une comparaison plus large de disponibilité et de limites de débit n'est pas documentée. | Non documenté |
+| Licences | Aucune note sur les licences ou conditions d'utilisation n'est enregistrée dans le dépôt. | Non documenté |
 | Identifiants et versions | Les identifiants LiteLLM exacts sont figés dans `src/models/candidate_models.py` ; l'identifiant du juge, ses paramètres et les versions de prompts figurent dans le manifeste et les évaluations de l'exécution. | Enregistré |
 | Séparation du juge | L'identifiant du juge diffère de tous les identifiants candidats et utilise ses propres versions de prompts. | Enregistré |
 
-Ce rapport distingue donc ce qui est **vérifié à partir des fichiers du dépôt** de ce qui reste un `TODO` de documentation. Aucun prix ni aucune affirmation sur les licences ne sont déduits des noms de modèles.
+Ce rapport distingue donc ce qui est **vérifié à partir des fichiers du dépôt** de ce qui n'est pas documenté. Aucun prix ni aucune affirmation sur les licences ne sont déduits des noms de modèles.
 
 ## 5. Jeu de données
 
@@ -265,7 +265,7 @@ Toutes les analyses de fiabilité lisent le même répertoire d'exécution et é
 | Versions des prompts du juge | `judge-scoring-v2`, `judge-pairwise-v2` |
 | Manifeste d'exécution du juge | `results/judge_runs/2026-12-17/manifest.json` (graine 42, 8/20 questions, 72 appels prévus) |
 | Notations humaines | `results/human_ratings/human_ratings_chaimaa.json` (24 réponses, 1 évaluateur) |
-| Tarifs des candidats avec date | `TODO` — aucun tableau de tarifs avec date n'est enregistré dans le dépôt |
+| Tarifs des candidats avec date | Non documenté — aucun tableau de tarifs avec date n'est enregistré dans le dépôt |
 | Réserve de reproductibilité | La plupart des sorties générées sous `results/` sont ignorées par Git ; seuls les exemples de données, les notations humaines et les manifestes d'exécution sont versionnés. |
 
 ## 8. Résultats
@@ -332,7 +332,7 @@ Synthèse des ressources par modèle sur 8 réponses chacun (d'après `responses
 | groq | 1,37 | 1,10 | 153,5 | 488,3 | `null` pour 8/8 |
 | zai | 65,90 | 45,16 | 89,8 | 987,1 | `0.0` pour 8/8 |
 
-Le coût est incomplet dans le pilote : seul cohere possède des valeurs de coût non nulles, le volet coût de la QR2 ne peut donc pas être évalué à partir de cette exécution. Aucun tableau de tarifs des fournisseurs avec date n'est enregistré (`TODO`). La latence a été mesurée une fois par réponse ; la recommandation du projet de répéter les mesures et de rapporter médianes et percentiles n'est pas encore satisfaite au-delà de la médiane de cette exécution unique.
+Le coût est incomplet dans le pilote : seul cohere possède des valeurs de coût non nulles, le volet coût de la QR2 ne peut donc pas être évalué à partir de cette exécution. Aucun tableau de tarifs des fournisseurs avec date n'est enregistré. La latence a été mesurée une fois par réponse ; la recommandation du projet de répéter les mesures et de rapporter médianes et percentiles n'est pas encore satisfaite au-delà de la médiane de cette exécution unique.
 
 ### 8.4 Accord humain/juge
 
@@ -396,12 +396,12 @@ Interprétation : en notation individuelle, la longueur n'augmente pas le score 
 
 ### 8.7 Cohérence du juge
 
-Non mesurée dans le pilote : chaque réponse de `results/judge_runs/2026-12-17/evaluations/` a été évaluée une seule fois (`evaluations/` ne contient pas de champ `repeat`), et aucune répétition n'existe dans `results/judge_runs/2026-12-17/consistency/`. Exécuter `python -m src.reliability.consistency --run-dir results/judge_runs/2026-12-17` s'arrête correctement avec une explication (code de sortie 1) invitant à lancer d'abord `scripts/run_consistency.py`. La cohérence (K évaluations répétées avec les mêmes paramètres, taux de correspondance exacte, écart-type par réponse, indicateurs d'éléments instables et ICC(1,1) pour le score global) reste donc `TODO` et nécessite des appels API supplémentaires au juge.
+Non mesurée dans le pilote : chaque réponse de `results/judge_runs/2026-12-17/evaluations/` a été évaluée une seule fois (`evaluations/` ne contient pas de champ `repeat`), et aucune répétition n'existe dans `results/judge_runs/2026-12-17/consistency/`. Exécuter `python -m src.reliability.consistency --run-dir results/judge_runs/2026-12-17` s'arrête correctement avec une explication (code de sortie 1) invitant à lancer d'abord `scripts/run_consistency.py`. La cohérence (K évaluations répétées avec les mêmes paramètres, taux de correspondance exacte, écart-type par réponse, indicateurs d'éléments instables et ICC(1,1) pour le score global) n'a donc pas été mesurée et nécessite des appels API supplémentaires au juge.
 
 ## 9. Synthèse par rapport aux questions de recherche
 
 - **QR1 (meilleure qualité) :** dans le pilote, le juge indépendant classe groq premier au score individuel (4,975 vs 4,825 pour cohere et zai) et au classement par paires (groq > zai > cohere). L'évaluateur humain classe zai premier (4,500 vs 4,450 pour groq et 4,325 pour cohere), avec de faibles écarts. Le pilote est trop petit pour trancher la QR1 ; les deux perspectives sont rapportées.
-- **QR2 (qualité / latence / coût) :** dans le pilote, groq est le plus rapide (moyenne 1,37 s) et le mieux classé par le juge, zai est le plus lent (65,90 s) et le plus long (987 tokens de sortie en moyenne), et cohere est intermédiaire (4,23 s, 320 tokens de sortie en moyenne). Le coût ne peut pas être comparé car `cost_usd` est manquant pour groq et nul pour zai ; les tarifs et les mesures de latence répétées sont `TODO`.
+- **QR2 (qualité / latence / coût) :** dans le pilote, groq est le plus rapide (moyenne 1,37 s) et le mieux classé par le juge, zai est le plus lent (65,90 s) et le plus long (987 tokens de sortie en moyenne), et cohere est intermédiaire (4,23 s, 320 tokens de sortie en moyenne). Le coût ne peut pas être comparé car `cost_usd` est manquant pour groq et nul pour zai ; les tarifs et les mesures de latence répétées restent à réaliser.
 - **QR3 (fiabilité du juge) :** l'accord sur l'exactitude avec l'humain est fort (Spearman 0,72, κ pondéré 0,92, MAE 0,21 ; 24 réponses, 8 questions, 1 évaluateur), alors que l'accord sur le score global est modéré (Spearman 0,55, κ pondéré 0,23, MAE 0,45) et le juge est indulgent de 0,45 point en moyenne. La cohérence n'a pas été mesurée. Le pilote valide le pipeline plutôt qu'il n'établit la fiabilité.
 - **QR4 (biais) :** aucun biais de position détecté dans le pilote (inversion 8,3 %, position A 48,4 %) ; aucune corrélation positive entre longueur et score en notation individuelle, mais une préférence significative pour la réponse la plus longue par paires (71,0 %). Les effets plafond (pertinence et respect des consignes toujours à 5) limitent aussi la discrimination. Des échantillons plus grands et des évaluations répétées sont nécessaires.
 
@@ -435,8 +435,8 @@ Sur les 448 exemples de validation HelpSteer2 laissés de côté, l'accord avec 
 - **Cohérence non mesurée :** aucune évaluation répétée n'a été réalisée, la stabilité test-retest et l'ICC du juge sont donc inconnus.
 - **Constat de verbosité par paires :** les réponses les plus longues remportent 71,0 % des verdicts par paires hors égalité malgré l'absence de corrélation positive en notation individuelle ; cela peut refléter une préférence par paires de type modèle de récompense ou un artefact de petit échantillon et nécessite une exécution plus grande.
 - **Réserves d'indépendance dans les tests de biais :** les tests binomiaux de position et de verbosité traitent les verdicts normaux et inversés (ou les paires répétées) comme indépendants ; les p-values sont optimistes. Les intervalles de confiance sont larges avec 8 questions.
-- **Lacunes sur la latence et le coût :** la latence a été mesurée une fois par réponse, sans répétition ni analyse par médiane et percentiles comme recommandé ; `cost_usd` est incomplet (cohere renseigné, groq null, zai 0.0) et aucun tableau de tarifs avec date n'est enregistré (`TODO`).
-- **Lacunes de preuves pour le choix des modèles :** les identifiants et les paramètres de génération sont enregistrés, mais les comparaisons de qualité, les notes de licence, le coût et les tarifs, ainsi que les preuves de latence et de disponibilité antérieures à la sélection ne figurent pas dans le dépôt (`TODO`).
+- **Lacunes sur la latence et le coût :** la latence a été mesurée une fois par réponse, sans répétition ni analyse par médiane et percentiles comme recommandé ; `cost_usd` est incomplet (cohere renseigné, groq null, zai 0.0) et aucun tableau de tarifs avec date n'est enregistré.
+- **Lacunes de preuves pour le choix des modèles :** les identifiants et les paramètres de génération sont enregistrés, mais les comparaisons de qualité, les notes de licence, le coût et les tarifs, ainsi que les preuves de latence et de disponibilité antérieures à la sélection ne figurent pas dans le dépôt.
 - **Langue des prompts :** les prompts du juge sont rédigés en français ; les justifications suivent la langue de la question et les clés JSON sont en anglais. Ce point est documenté ici pour la reproductibilité.
 - **Réserve liée au dépôt et aux tests :** la plupart des fichiers générés dans `results/` sont ignorés par Git, reproduire le rapport nécessite donc de régénérer les sorties locales ; sur un clone propre, les quatre tests de `tests/test_dataset.py` qui nécessitent `data/raw/eu_mmlu` échouent tant qu'EU-MMLU brut n'est pas téléchargé (234 tests réussissent et 4 échouent sur ce clone ; `ruff check .` réussit).
 - **Portée de l'expérience LoRA :** le résultat de fine-tuning (53,8 % vs 43,1 % pour la baseline) provient d'une exécution unique d'un petit modèle (1,5B) sur des données HelpSteer2 uniquement anglaises et sans réponses de référence ; le modèle n'est pas intégré au pipeline et n'a pas été comparé au juge Qwen 3.8 sur les mêmes données.
@@ -444,8 +444,8 @@ Sur les 448 exemples de validation HelpSteer2 laissés de côté, l'accord avec 
 ## 12. Travaux futurs
 
 1. **Expérience jugée complète :** exécuter le juge sur 100–220 questions et toutes les réponses des candidats, avec l'échantillon humain de 30 questions noté par au moins deux évaluateurs indépendants ; rapporter l'accord inter-évaluateurs et l'accord humain/juge sur le plus grand échantillon.
-2. **Campagne de cohérence :** exécuter `scripts/run_consistency.py` pour K = 3 répétitions sur un sous-ensemble représentatif et analyser l'ICC(1,1), la correspondance exacte et les éléments instables (`TODO` dans ce rapport).
-3. **Reproductibilité de la latence et du coût :** répéter les mesures de latence (médiane et percentiles), enregistrer les tarifs des fournisseurs avec leur date et corriger la collecte de `cost_usd` pour tous les fournisseurs candidats (tableau de tarifs `TODO`).
+2. **Campagne de cohérence :** exécuter `scripts/run_consistency.py` pour K = 3 répétitions sur un sous-ensemble représentatif et analyser l'ICC(1,1), la correspondance exacte et les éléments instables (non mesurée dans ce rapport).
+3. **Reproductibilité de la latence et du coût :** répéter les mesures de latence (médiane et percentiles), enregistrer les tarifs des fournisseurs avec leur date et corriger la collecte de `cost_usd` pour tous les fournisseurs candidats (aucun tableau de tarifs à ce jour).
 4. **Justification du choix des modèles :** documenter pourquoi groq/openai/gpt-oss-120b, zai/glm-4.5-flash, cohere/command-r7b-12-2024 et le juge groq/qwen/qwen3.8-27b ont été retenus, y compris la qualité, le coût, la latence, la disponibilité, les licences et les versions.
 5. **Calibration du juge :** étudier l'indulgence et les effets plafond (par exemple ajustements de la grille ou du prompt, critères plus discriminants ou normalisation des scores) et valider le constat de verbosité par paires sur davantage de questions.
 6. **Expérience de fine-tuning LoRA :** prolonger le résultat unique, uniquement anglais et sur modèle 1,5B (53,8 % vs 43,1 % pour la baseline sur 448 exemples de validation) en le reproduisant, en intégrant le juge par paires fine-tuné au pipeline et en le comparant au juge Qwen 3.8 sur les mêmes données.

@@ -149,7 +149,7 @@ Vérification négative facultative et honnête :
 python -m src.reliability.consistency --run-dir results/judge_runs/2026-12-17
 ```
 
-Cette commande s'arrête avec une explication (code de sortie 1) demandant des évaluations répétées produites par `scripts/run_consistency.py`. La présenter comme le résultat `TODO`/en attente connu, puis passer à la suite ; ne pas exécuter le script de cohérence qui appelle l'API.
+Cette commande s'arrête avec une explication (code de sortie 1) demandant des évaluations répétées produites par `scripts/run_consistency.py`. La présenter comme une lacune connue (non mesurée dans ce pilote), puis passer à la suite ; ne pas exécuter le script de cohérence qui appelle l'API.
 
 ### 4.2 Lancer le tableau de bord
 
@@ -185,7 +185,7 @@ Arrêter le serveur avec `Ctrl+C` une fois terminé.
 - **Pourquoi aucun chiffre de cohérence ?** Aucune évaluation répétée n'existe dans l'exécution ; la CLI s'arrête correctement et explique comment les générer. Les répétitions exigent des appels API supplémentaires et constituent une prochaine étape.
 - **Pourquoi ne pas pouvoir désigner un gagnant qualité/coût ?** `cost_usd` n'est présent que pour cohere, manquant pour groq et nul pour zai ; il n'y a pas de tableau de tarifs daté. La latence est aussi une mesure unique par réponse.
 - **Pourquoi les prompts du juge sont-ils en français ?** Ils ont été implémentés en français dans `src/judge/prompts.py` ; les clés JSON restent en anglais et les justifications sont demandées dans la langue de la question. C'est documenté pour la reproductibilité.
-- **Que manque-t-il encore dans la justification du choix des modèles ?** Le rapport enregistre les identifiants, les paramètres et la séparation, mais les preuves de qualité avant sélection, les tarifs, licences, disponibilité et latence ne sont pas dans le dépôt et sont marquées `TODO`.
+- **Que manque-t-il encore dans la justification du choix des modèles ?** Le rapport enregistre les identifiants, les paramètres et la séparation, mais les preuves de qualité avant sélection, les tarifs, licences, disponibilité et latence ne sont pas dans le dépôt et sont indiquées comme non documentées.
 - **À quoi sert l'expérience LoRA ?** Elle teste si un petit juge par paires fine-tuné peut apprendre le jugement de préférence sans réponse de référence. Résultat final : 43,1 % → 53,8 % sur 448 exemples de validation (+10,7 points), au-dessus de la baseline toujours « B » à 42,4 % ; limites : exécution unique, anglais uniquement, modèle 1,5B, non intégré et non comparé au juge Qwen 3.8 sur les mêmes données.
 
 ## 7. Solutions de repli

@@ -2,7 +2,7 @@
 
 **Report date:** 2026-12-27  
 **Project:** Machine Learning & Deep Learning module, Master Big Data & Cloud Computing (BD2C), FSAC, Université Hassan II Casablanca  
-**Team:** Hiba (dataset and model runner), Salwa (LLM judge), Chaimaa (reliability and dashboard)  
+**Team:** Hiba (dataset and model runner), Salwa (LLM judge and LoRA fine-tuning experiment), Chaimaa (reliability and dashboard)  
 **Status:** pilot evaluation and final deliverables (issue #27)
 
 ## 1. Executive summary
@@ -108,19 +108,19 @@ Prompt versions recorded for the pilot run are `judge-scoring-v2` and `judge-pai
 
 ### 4.2 Selection rationale
 
-The selection criteria specified for the final deliverables are **quality, cost, latency, availability, and licensing**. The repository records the final model identifiers, LiteLLM provider mappings, and generation parameters, but it does **not** contain a written pre-selection justification or provider pricing/licensing notes. Earlier configuration entries for SambaNova and Gemini were replaced by Z.AI and Cohere in PR #37 (`b5e2ba7`), without a rationale in the commit message. To avoid inventing facts, the missing evidence is recorded here as `TODO`:
+The selection criteria specified for the final deliverables are **quality, cost, latency, availability, and licensing**. The repository records the final model identifiers, LiteLLM provider mappings, and generation parameters, but it does **not** contain a written pre-selection justification or provider pricing/licensing notes. Earlier configuration entries for SambaNova and Gemini were replaced by Z.AI and Cohere in PR #37 (`b5e2ba7`), without a rationale in the commit message. To avoid inventing facts, the missing evidence is listed below as not documented:
 
 | Criterion | Evidence in the repository | Status |
 | --- | --- | --- |
-| Quality | No pre-selection benchmark comparison is recorded; the pilot results below are post-selection and cover only 8 questions. | `TODO` (document why these three models were chosen) |
-| Cost | No provider pricing table with date is recorded. The pilot `cost_usd` field is populated for cohere, `null` for groq, and `0.0` for zai. | `TODO` (record pricing and date; complete cost measurement) |
-| Latency | No pre-selection latency comparison is recorded. Pilot observed mean latencies (n = 8 per model): cohere 4.23 s, groq 1.37 s, zai 65.90 s. | `TODO` (record pre-selection latency rationale; pilot timing is not repeated) |
-| Availability | Three distinct providers are configured; all 24 answers in the judged pilot are successful. Broader availability/rate-limit comparison is not documented. | `TODO` (record availability assessment) |
-| Licensing | No license or usage-terms notes are recorded in the repository. | `TODO` (record model licenses/terms) |
+| Quality | No pre-selection benchmark comparison is recorded; the pilot results below are post-selection and cover only 8 questions. | Not documented |
+| Cost | No provider pricing table with date is recorded. The pilot `cost_usd` field is populated for cohere, `null` for groq, and `0.0` for zai. | Not documented |
+| Latency | No pre-selection latency comparison is recorded. Pilot observed mean latencies (n = 8 per model): cohere 4.23 s, groq 1.37 s, zai 65.90 s. | Not documented |
+| Availability | Three distinct providers are configured; all 24 answers in the judged pilot are successful. Broader availability/rate-limit comparison is not documented. | Not documented |
+| Licensing | No license or usage-terms notes are recorded in the repository. | Not documented |
 | Identifiers and versions | Exact LiteLLM identifiers are pinned in `src/models/candidate_models.py`; judge identifier, parameters, and prompt versions are in the run manifest/evaluations. | Recorded |
 | Separation of judge | Judge identifier differs from all candidate identifiers and uses its own prompt versions. | Recorded |
 
-This report therefore separates what is **verified from repository files** from what remains a documentation `TODO`. No prices or license claims are inferred from model names.
+This report therefore separates what is **verified from repository files** from what remains a documentation gap. No prices or license claims are inferred from model names.
 
 ## 5. Dataset
 
@@ -265,7 +265,7 @@ All reliability analyses read the same run directory and write JSON reports unde
 | Judge prompt versions | `judge-scoring-v2`, `judge-pairwise-v2` |
 | Judge run manifest | `results/judge_runs/2026-12-17/manifest.json` (seed 42, 8/20 questions, 72 planned calls) |
 | Human ratings | `results/human_ratings/human_ratings_chaimaa.json` (24 answers, 1 rater) |
-| Candidate pricing with date | `TODO` — no pricing table with date is recorded in the repository |
+| Candidate pricing with date | Not documented — no pricing table with date is recorded in the repository |
 | Reproducibility caveat | Most generated outputs under `results/` are gitignored; only sample data, human ratings, and run manifests are committed. |
 
 ## 8. Results
@@ -332,7 +332,7 @@ Per-model resource summary over 8 answers each (from `responses/judge_subset.jso
 | groq | 1.37 | 1.10 | 153.5 | 488.3 | `null` for 8/8 |
 | zai | 65.90 | 45.16 | 89.8 | 987.1 | `0.0` for 8/8 |
 
-Cost is incomplete in the pilot: only cohere has non-null cost values, so the cost side of RQ2 cannot be evaluated from this run. No provider pricing table with date is recorded (`TODO`). Latency was measured once per answer; the project guideline to repeat latency measurements and report medians/percentiles is not yet satisfied beyond the single-run median shown here.
+Cost is incomplete in the pilot: only cohere has non-null cost values, so the cost side of RQ2 cannot be evaluated from this run. No provider pricing table with date is recorded. Latency was measured once per answer; the project guideline to repeat latency measurements and report medians/percentiles is not yet satisfied beyond the single-run median shown here.
 
 ### 8.4 Human/judge agreement
 
@@ -396,12 +396,12 @@ Interpretation: in individual scoring, length does not increase the judge's scor
 
 ### 8.7 Judge consistency
 
-Not measured in the pilot: each answer in `results/judge_runs/2026-12-17/evaluations/` was evaluated once (`evaluations/` has no `repeat` field), and no `results/judge_runs/2026-12-17/consistency/` repeats exist. Running `python -m src.reliability.consistency --run-dir results/judge_runs/2026-12-17` correctly stops with an explanation (exit code 1) instructing the user to run `scripts/run_consistency.py` first. Consistency (K repeated evaluations with the same parameters, exact-match rate, per-answer standard deviation, unstable-item flags, and ICC(1,1) for overall score) therefore remains `TODO` and requires additional judge API calls.
+Not measured in the pilot: each answer in `results/judge_runs/2026-12-17/evaluations/` was evaluated once (`evaluations/` has no `repeat` field), and no `results/judge_runs/2026-12-17/consistency/` repeats exist. Running `python -m src.reliability.consistency --run-dir results/judge_runs/2026-12-17` correctly stops with an explanation (exit code 1) instructing the user to run `scripts/run_consistency.py` first. Consistency (K repeated evaluations with the same parameters, exact-match rate, per-answer standard deviation, unstable-item flags, and ICC(1,1) for overall score) was therefore not measured and requires additional judge API calls.
 
 ## 9. Summary against research questions
 
 - **RQ1 (best quality):** in the pilot, the independent judge ranks groq first by individual score (4.975 vs 4.825 for cohere and zai) and by pairwise ranking (groq > zai > cohere). The human rater ranks zai first (4.500 vs 4.450 for groq and 4.325 for cohere), with small differences. The pilot is too small to settle RQ1; both perspectives are reported.
-- **RQ2 (quality / latency / cost):** within the pilot, groq is fastest (mean 1.37 s) and highest by the judge, zai is slowest (65.90 s) and longest (987 mean output tokens), and cohere is intermediate (4.23 s, 320 mean output tokens). Cost cannot be compared because `cost_usd` is missing for groq and zero for zai; pricing and repeated latency measurements are `TODO`.
+- **RQ2 (quality / latency / cost):** within the pilot, groq is fastest (mean 1.37 s) and highest by the judge, zai is slowest (65.90 s) and longest (987 mean output tokens), and cohere is intermediate (4.23 s, 320 mean output tokens). Cost cannot be compared because `cost_usd` is missing for groq and zero for zai; pricing and repeated latency measurements are left for future work.
 - **RQ3 (judge reliability):** accuracy agreement with the human is strong (Spearman 0.72, weighted κ 0.92, MAE 0.21; 24 answers, 8 questions, 1 rater), whereas overall-score agreement is moderate (Spearman 0.55, weighted κ 0.23, MAE 0.45) and the judge is lenient by 0.45 point on average. Consistency was not measured. The pilot validates the pipeline rather than establishing reliability.
 - **RQ4 (biases):** no position bias detected in the pilot (flip 8.3%, position-A 48.4%); no positive length-score correlation in individual scoring, but a significant pairwise longer-answer preference (71.0%). Ceiling effects (relevance and instruction following always 5) also limit discrimination. Larger samples and repeated evaluations are needed.
 
@@ -424,7 +424,7 @@ A separate experiment, run independently in Colab, fine-tunes a small pairwise j
 | Trained-model agreement | 53.8% (+10.7 points over baseline) |
 | Reference answer | **Not available in this dataset** (the pairwise input cannot include a reference answer, unlike the main judge pipeline) |
 
-On the 448 held-out HelpSteer2 validation examples, agreement with human preference rises from 43.1% before training to 53.8% after training (+10.7 points), above the 42.4% always-"B" baseline. The prediction distribution shifts from A 77 / B 364 / tie 7 before training to A 78 / B 302 / tie 68 after training, against human labels of A 162 / B 190 / tie 96: after training the model predicts far more ties and fewer B verdicts, while A predictions are nearly unchanged. The near-baseline always-"B" score (42.4% vs. 43.1%) is a useful check that the gain is not driven only by position/class imbalance. Because this dataset has no reference answer, the fine-tuned pairwise judge operates without the factual anchor used by the prompt-based judge in Section 6. The result is a single run of a small (1.5B) model on English-only data, and the fine-tuned model is not integrated into the pipeline and was not compared with the Qwen 3.8 judge on the same data. This experiment is separate from the pilot results in Section 8.
+On the 448 held-out HelpSteer2 validation examples, agreement with human preference rises from 43.1% before training to 53.8% after training (+10.7 points), above the 42.4% always-"B" baseline. The prediction distribution shifts from A 77 / B 364 / tie 7 before training to A 78 / B 302 / tie 68 after training, against human labels of A 162 / B 190 / tie 96: after training the model predicts far more ties and fewer B verdicts, while A predictions are nearly unchanged. The untrained model (43.1%) was barely above always answering "B" (42.4%); the trained model is 11.4 points above that reference. Because this dataset has no reference answer, the fine-tuned pairwise judge operates without the factual anchor used by the prompt-based judge in Section 6. The result is a single run of a small (1.5B) model on English-only data, and the fine-tuned model is not integrated into the pipeline and was not compared with the Qwen 3.8 judge on the same data. This experiment is separate from the pilot results in Section 8.
 
 ## 11. Limitations
 
@@ -435,8 +435,8 @@ On the 448 held-out HelpSteer2 validation examples, agreement with human prefere
 - **Consistency not measured:** no repeated evaluations were run, so the judge's test-retest stability / ICC is unknown.
 - **Pairwise verbosity finding:** longer answers win 71.0% of pairwise non-tie verdicts despite no positive individual-score correlation; this may reflect a reward-model-style pairwise preference or a small-sample artifact and needs a larger run.
 - **Independence caveats in bias tests:** position and verbosity binomial tests treat normal and reversed verdicts (or repeated pairs) as independent; p-values are optimistic. Confidence intervals are wide with 8 questions.
-- **Latency and cost gaps:** latency was measured once per answer, not repeated with median/percentile analysis as recommended; `cost_usd` is incomplete (cohere recorded, groq null, zai 0.0) and no pricing table with date is recorded (`TODO`).
-- **Model-selection evidence gaps:** identifiers and generation parameters are recorded, but quality comparisons, licensing notes, cost/pricing, and pre-selection latency/availability evidence are not in the repository (`TODO`).
+- **Latency and cost gaps:** latency was measured once per answer, not repeated with median/percentile analysis as recommended; `cost_usd` is incomplete (cohere recorded, groq null, zai 0.0) and no pricing table with date is recorded.
+- **Model-selection evidence gaps:** identifiers and generation parameters are recorded, but quality comparisons, licensing notes, cost/pricing, and pre-selection latency/availability evidence are not in the repository.
 - **Prompt language:** the judge prompts are written in French; justifications follow the question language, and JSON keys are in English. This is documented here for reproducibility.
 - **Repo/test caveat:** most generated `results/` files are gitignored, so reproducing the report requires regenerating local outputs; on a clean checkout the four `tests/test_dataset.py` tests that need `data/raw/eu_mmlu` fail until raw EU-MMLU is downloaded (234 tests pass and 4 fail on the current checkout; `ruff check .` passes).
 - **LoRA experiment scope:** the fine-tuning result (53.8% vs. 43.1% baseline) is from a single run of a small (1.5B) model on English-only HelpSteer2 data without reference answers; the model is not integrated into the pipeline and was not compared with the Qwen 3.8 judge on the same data.
@@ -444,8 +444,8 @@ On the 448 held-out HelpSteer2 validation examples, agreement with human prefere
 ## 12. Future work
 
 1. **Full judged experiment:** run the judge on 100–220 questions and all candidate answers, with the 30-question human sample rated by at least two independent raters; report inter-rater agreement and human/judge agreement on the larger sample.
-2. **Consistency campaign:** run `scripts/run_consistency.py` for K = 3 repeats on a representative subset and analyse ICC(1,1), exact match, and unstable items (`TODO` in this report).
-3. **Latency and cost reproducibility:** repeat latency measurements (median and percentiles), record provider pricing with its date, and fix `cost_usd` collection for all candidate providers (`TODO` pricing table).
+2. **Consistency campaign:** run `scripts/run_consistency.py` for K = 3 repeats on a representative subset and analyse ICC(1,1), exact match, and unstable items (not measured in this report).
+3. **Latency and cost reproducibility:** repeat latency measurements (median and percentiles), record provider pricing with its date, and fix `cost_usd` collection for all candidate providers (no pricing table yet).
 4. **Model-selection justification:** document why groq/openai/gpt-oss-120b, zai/glm-4.5-flash, cohere/command-r7b-12-2024, and the judge groq/qwen/qwen3.8-27b were selected, including quality, cost, latency, availability, licensing, and versions.
 5. **Judge calibration:** investigate leniency and ceiling effects (e.g., rubric/prompt adjustments, more discriminating criteria, or score normalization) and validate the pairwise verbosity finding on more questions.
 6. **LoRA fine-tuning experiment:** extend the single-run, English-only, 1.5B-model result (53.8% vs. 43.1% baseline on 448 validation examples) by reproducing it, integrating the fine-tuned pairwise judge into the pipeline, and comparing it with the Qwen 3.8 judge on the same data.

@@ -43,7 +43,7 @@ Streamlit dashboard
 ## Team and responsibilities
 
 - **Hiba** — Data & Model Runner: dataset (#4), unified LLM client (#5), candidate models (#6), benchmark runner (#7).
-- **Salwa** — LLM Judge: rubric (#8), JSON validation (#9), automatic evaluator (#10), pairwise comparison (#11), ranking (#12).
+- **Salwa** — LLM Judge: rubric (#8), JSON validation (#9), automatic evaluator (#10), pairwise comparison (#11), ranking (#12), LoRA fine-tuning experiment ([finetuning/](finetuning/README.md)).
 - **Chaimaa** — Reliability & Dashboard: human rating tool (#20), human/judge agreement (#22), position bias (#23), verbosity bias (#24), consistency (#25), Streamlit dashboard (#26).
 
 ## Setup
@@ -138,6 +138,18 @@ Saved run: `results/judge_runs/2026-12-17/` (run manifest committed, generated o
 - **Consistency:** not measured (no repeated evaluations in the pilot run).
 
 See `docs/reliability/human_vs_judge_2026-12-17.md` for tables and interpretation.
+
+## LoRA fine-tuning experiment (pairwise judge)
+
+A separate experiment, not integrated into the pipeline: `Qwen2.5-1.5B-Instruct` fine-tuned with LoRA on `nvidia/HelpSteer2` preference data (English).
+
+| Model | Agreement with human preference (448 validation examples) |
+|---|---|
+| Always answer "B" | 42.4% |
+| Before fine-tuning | 43.1% |
+| After fine-tuning | **53.8%** (+10.7 points) |
+
+Single run, no reference answer, not compared with the main judge. See [finetuning/README.md](finetuning/README.md).
 
 ## Limitations
 
