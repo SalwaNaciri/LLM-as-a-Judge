@@ -4,7 +4,7 @@ Question: does the LLM judge score answers the way humans do? Code: `src/reliabi
 
 ## Inputs
 
-- Human ratings: `results/human_ratings/human_ratings.json`, produced by `scripts/human_rating.py unblind` (see [human_rating.md](human_rating.md)).
+- Human ratings: `results/human_ratings/human_ratings.json` by default, produced by `scripts/human_rating.py unblind` (see [human_rating.md](human_rating.md)). The committed ratings for the `2026-12-17` pilot are in `results/human_ratings/human_ratings_chaimaa.json` (rater `chaimaa`), so pass that file explicitly with `--human`.
 - Judge evaluations: every `*.json` file in `<run-dir>/evaluations/`, where `<run-dir>` is a judge run folder such as `results/judge_runs/2026-12-17/` (see `src/reliability/run_dir.py`). Only records with `status == "success"` and five numeric scores are used.
 
 The two sources are joined on `(question_id, model)` (inner join). When several raters scored the same answer, the human reference is the **mean** of their scores. If the judge evaluated an answer several times, its scores are averaged too.
@@ -32,12 +32,17 @@ The two sources are joined on `(question_id, model)` (inner join). When several 
 ## Run
 
 ```bash
-python -m src.reliability.human_agreement                                   # latest run
-python -m src.reliability.human_agreement --run-dir results/judge_runs/2026-12-17 \
-    --human results/human_ratings/human_ratings.json
+# committed pilot ratings: --human points to the chaimaa file
+python -m src.reliability.human_agreement \
+    --run-dir results/judge_runs/2026-12-17 \
+    --human results/human_ratings/human_ratings_chaimaa.json
+
+# latest run, same committed ratings
+python -m src.reliability.human_agreement \
+    --human results/human_ratings/human_ratings_chaimaa.json
 ```
 
-Without `--run-dir`, the latest run under `results/judge_runs/` is used. A missing run, missing `evaluations/` folder or missing human ratings file stops with a clear error and exit code 1.
+Without `--run-dir`, the latest run under `results/judge_runs/` is used. The default for `--human` is `results/human_ratings/human_ratings.json`; because the committed pilot file is named `human_ratings_chaimaa.json`, `--human results/human_ratings/human_ratings_chaimaa.json` is required (omitting it fails with a missing human ratings file). A missing run, missing `evaluations/` folder or missing human ratings file stops with a clear error and exit code 1.
 
 Outputs:
 

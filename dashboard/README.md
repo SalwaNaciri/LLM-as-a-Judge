@@ -33,6 +33,17 @@ The sidebar ("Data") lists every run and lets you switch. `DASHBOARD_RUNS_ROOT` 
 | Judge reliability | `reports/{human_agreement,position_bias,verbosity_bias,consistency}.json` (written by `src/reliability`) |
 | Ranking | `rankings/ranking_*.json` (`save_ranking`), otherwise computed from `pairwise/*.json` |
 
+Reliability reports are generated offline before launching the dashboard:
+
+```bash
+python -m src.reliability.human_agreement --run-dir results/judge_runs/2026-12-17 \
+    --human results/human_ratings/human_ratings_chaimaa.json
+python -m src.reliability.position_bias --run-dir results/judge_runs/2026-12-17
+python -m src.reliability.verbosity_bias --run-dir results/judge_runs/2026-12-17
+```
+
+`human_agreement` needs `--human results/human_ratings/human_ratings_chaimaa.json` for the committed pilot ratings; its default path `results/human_ratings/human_ratings.json` does not exist. `consistency` additionally requires repeated evaluations from `scripts/run_consistency.py` (API calls). If a report is missing, the dashboard shows guidance; if an existing report is incomplete or malformed, it shows a warning naming the report instead of crashing.
+
 Question metadata (category, type, language) comes from `data/benchmark/benchmark.json` and feeds the shared filters.
 
 - Synthetic example files (`sample_*.json`) are excluded by default. A sidebar checkbox includes them.
