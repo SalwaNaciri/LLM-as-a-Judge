@@ -19,14 +19,11 @@ locaux : pas de clé API, pas d'appel réseau.
    python -m src.reliability.verbosity_bias  --run-dir results/judge_runs/2026-12-17
    ```
 
-3. Lancer le dashboard et vérifier les cinq sections :
+3. Lancer le dashboard, vérifier les cinq sections et garder l'onglet ouvert :
 
    ```bash
    streamlit run dashboard/app.py -- --run-dir results/judge_runs/2026-12-17
    ```
-
-4. Garder l'onglet ouvert. En cas de problème réseau ou de machine, montrer les
-   captures d'écran de secours (une par section).
 
 ## Déroulé
 
