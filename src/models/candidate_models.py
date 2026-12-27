@@ -1,6 +1,7 @@
 """Configuration of the three candidate LLMs used in the benchmark."""
 
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -13,6 +14,11 @@ class CandidateModel:
     api_key_env: str
     temperature: float | None = 0.0
     max_tokens: int = 1024
+    empty_retry_max_tokens: int | None = None
+    min_interval_s: float = 0.0
+    timeout_s: float = 60.0
+    max_calls: int | None = None
+    extra_body: dict[str, Any] | None = None
 
 
 CANDIDATE_MODELS: dict[str, CandidateModel] = {
@@ -29,6 +35,10 @@ CANDIDATE_MODELS: dict[str, CandidateModel] = {
         model_id="zai/glm-4.5-flash",
         api_key_env="ZAI_API_KEY",
         temperature=0.0,
+        max_tokens=4096,
+        empty_retry_max_tokens=8192,
+        min_interval_s=5.0,
+        timeout_s=180.0,
     ),
     "cohere": CandidateModel(
         name="Cohere",
@@ -36,6 +46,7 @@ CANDIDATE_MODELS: dict[str, CandidateModel] = {
         model_id="cohere/command-r7b-12-2024",
         api_key_env="COHERE_API_KEY",
         temperature=0.0,
+        min_interval_s=3.2,
     ),
 }
 

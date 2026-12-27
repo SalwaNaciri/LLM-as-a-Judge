@@ -177,3 +177,7 @@ Single run, no reference answer, not compared with the main judge. See [finetuni
 - `dashboard/README.md` — dashboard usage and data sources.
 
 Progress and issues are tracked on [GitHub](https://github.com/SalwaNaciri/LLM-as-a-Judge/issues).
+
+## Benchmark runner documentation
+
+See `docs/runner.md` for benchmark runner commands, question sampling, model selection, resume behavior, call budgets, and API usage warnings.

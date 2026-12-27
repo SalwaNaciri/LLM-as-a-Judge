@@ -101,6 +101,32 @@ def test_generate_passes_request_parameters(
     )
 
 
+def test_generate_passes_extra_body_to_completion(
+    client, mock_response
+):
+    """Provider-specific body fields should reach LiteLLM unchanged."""
+
+    with (
+        patch(
+            "src.models.llm_client.completion",
+            return_value=mock_response,
+        ) as mock_completion,
+        patch(
+            "src.models.llm_client.completion_cost",
+            return_value=0.001,
+        ),
+    ):
+        client.generate(
+            model="zai/glm-4.5-flash",
+            messages=[{"role": "user", "content": "Hello"}],
+            extra_body={"thinking": {"type": "disabled"}},
+        )
+
+    assert mock_completion.call_args.kwargs["extra_body"] == {
+        "thinking": {"type": "disabled"}
+    }
+
+
 def test_generate_uses_default_request_parameters(
     client, mock_response
 ):
