@@ -6,7 +6,8 @@ Lancement depuis la racine du dépôt :
     streamlit run dashboard/app.py -- --run-dir results/judge_runs/2026-12-17
 
 Le dashboard lit uniquement les fichiers d'UN run du juge,
-results/judge_runs/<run-id>/ (aucune clé API ni appel réseau). Le run vient de
+results/judge_runs/<run-id>/ (aucune clé API ni appel réseau), sauf la section
+« Test en direct » qui appelle les API des modèles et du juge. Le run vient de
 --run-dir, sinon de la variable DASHBOARD_RUN_DIR, sinon c'est le plus récent ;
 il peut être changé dans la barre latérale. DASHBOARD_RUNS_ROOT change le
 dossier qui contient les runs.

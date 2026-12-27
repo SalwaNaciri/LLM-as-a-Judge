@@ -233,6 +233,75 @@ def test_combine_orders():
     assert combine_orders([{**ok, "winner": "groq"}, {"status": "error"}])[0] is None
 
 
+def judged(answers, **kwargs):
+    kwargs.setdefault("judge_client", FakeJudge(winner_for=longer_wins))
+    return run_live_test(
+        "Question ?",
+        models=list(answers),
+        generate=fake_generate(answers),
+        **kwargs,
+    )
+
+
+def test_winner_of_the_pairwise_comparisons():
+    result = judged({"groq": "réponse LONGUE", "cohere": "réponse courte"})
+    winner = live.pick_winner(result)
+    assert winner.model == "groq" and not winner.incomplete
+    assert "1 point" in winner.rule
+
+
+def test_equal_points_and_scores_is_a_tie():
+    # Juge qui répond toujours « A » : désaccord entre les deux ordres.
+    result = judged({"groq": "a", "cohere": "b"}, judge_client=FakeJudge())
+    winner = live.pick_winner(result)
+    assert winner.model is None
+    assert winner.message == "Égalité entre groq et cohere"
+
+
+def test_overall_score_breaks_a_tie():
+    result = judged({"groq": "a", "cohere": "b"}, judge_client=FakeJudge())
+    result.models[1].evaluation["overall_score"] = 5.0
+    assert live.pick_winner(result).model == "cohere"
+
+
+def test_no_winner_with_a_single_answer():
+    winner = live.pick_winner(judged({"groq": "a"}))
+    assert winner.model is None and "deux réponses" in winner.message
+
+
+def test_winner_without_pairwise_uses_the_overall_score():
+    result = judged({"groq": "a", "cohere": "b"}, pairwise=False)
+    result.models[0].evaluation["overall_score"] = 3.0
+    assert live.pick_winner(result).model == "cohere"
+
+
+def test_no_winner_when_a_comparison_failed():
+    result = judged({"groq": "a", "cohere": "b"})
+    result.pairs[0].verdict = None
+    winner = live.pick_winner(result)
+    assert winner.model is None and winner.incomplete
+
+
+def test_empty_answer_is_retried_with_a_larger_budget(monkeypatch):
+    from types import SimpleNamespace
+
+    from src.models import candidate_runner
+
+    budgets = []
+
+    def fake(provider, messages, max_tokens=None):
+        budgets.append(max_tokens)
+        content = "" if max_tokens is None else "réponse"
+        return SimpleNamespace(content=content, latency_seconds=1.0)
+
+    monkeypatch.setattr(candidate_runner, "generate_candidate", fake)
+    assert live.default_generate("zai", []) == ("réponse", 2.0)
+    assert budgets == [None, 8192]
+    budgets.clear()
+    assert live.default_generate("groq", []) == ("", 1.0)
+    assert budgets == [None]
+
+
 def live_app(monkeypatch) -> AppTest:
     monkeypatch.setenv("DASHBOARD_RUN_DIR", str(RESULTS))
     app = AppTest.from_file(str(APP), default_timeout=60)
@@ -274,6 +343,8 @@ def test_submitting_the_form_shows_answers_scores_and_verdicts(monkeypatch):
     assert len(app.dataframe) == 2  # scores + paires
     pairs = app.dataframe[1].value
     assert pairs["verdict"].tolist() == ["groq"]
+    assert any("Vainqueur : groq" in s.value for s in app.success)
+    assert any("référence" in w.value for w in app.warning)
 
 
 def test_submitting_without_question_warns(monkeypatch):
