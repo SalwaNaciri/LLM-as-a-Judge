@@ -60,7 +60,7 @@ def test_latest_run_is_used_by_default(monkeypatch, tmp_path):
 def test_every_section_renders_with_required_data_only(monkeypatch, tmp_path):
     app = run_app(monkeypatch, required_only_run(tmp_path))
     assert not app.exception and not app.error
-    assert len(app.sidebar.radio[0].options) == 5
+    assert len(app.sidebar.radio[0].options) == 6
     assert any("pairwise" in info.value for info in app.sidebar.info)
     for section in app.sidebar.radio[0].options:
         app.sidebar.radio[0].set_value(section).run()
