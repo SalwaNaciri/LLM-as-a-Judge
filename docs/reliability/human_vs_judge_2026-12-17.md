@@ -27,31 +27,32 @@ sur le run `results/judge_runs/2026-12-17/`.
 | Complétude | 0,37 | 0,22 | 0,92 | 33 % |
 | Clarté | 0,13 | 0,04 | 0,67 | 33 % |
 | Consignes | — ¹ | 0,00 | 0,29 | 71 % |
-| **Score global** | **0,55** | — | **0,45** | — |
+| **Score global** | **0,55** | 0,23 ² | **0,45** | — |
 
 ¹ Non défini : le juge donne 5/5 aux 24 réponses (variance nulle).
+² Calculé sur les scores globaux arrondis à l'entier le plus proche.
 
 ### Moyennes
 
 | | Exactitude | Pertinence | Complétude | Clarté | Consignes | Global |
 |---|---|---|---|---|---|---|
-| Humain | 4,42 | 4,75 | 3,96 | 4,29 | 4,71 | 4,42 |
-| Juge | 4,62 | 5,00 | 4,79 | 4,96 | 5,00 | 4,88 |
+| Humain | 4,42 | 4,75 | 3,96 | 4,29 | 4,71 | 4,425 |
+| Juge | 4,62 | 5,00 | 4,79 | 4,96 | 5,00 | 4,875 |
 
 ### Score global moyen par modèle
 
 | Modèle | Humain | Juge |
 |---|---|---|
-| cohere | 4,33 | 4,83 |
-| groq | 4,45 | 4,97 |
-| zai | 4,50 | 4,83 |
+| cohere | 4,325 | 4,825 |
+| groq | 4,450 | 4,975 |
+| zai | 4,500 | 4,825 |
 
 ## 3. Lecture
 
 - **Exactitude : bon accord.** Les deux réponses fausses à la question
   q023 (cohere a choisi C, zai a choisi A ; la bonne réponse est B) reçoivent
   1/5 du juge comme de l'humain.
-- **Le juge est indulgent.** Il note 0,46 point plus haut en moyenne. Il donne
+- **Le juge est indulgent.** Il note 0,45 point plus haut en moyenne. Il donne
   5/5 en pertinence et en consignes à toutes les réponses, donc ces deux
   critères ne discriminent pas.
 - **Complétude et clarté : accord faible.** Le juge ne pénalise presque pas
@@ -63,7 +64,7 @@ sur le run `results/judge_runs/2026-12-17/`.
   pour le juge, 4 pour l'humain. q018/groq est coupée à la fin : 4,8 pour le
   juge.
 - **Classement des modèles.** Le juge place groq premier ; l'humain place zai
-  premier, avec des écarts faibles (0,17 point au plus).
+  premier, avec des écarts faibles (0,175 point au plus).
 
 ## 4. Biais du juge sur le même run
 
@@ -100,9 +101,10 @@ Longueur mesurée en `output_tokens` (24/24 réponses).
 - **En comparaison par paires**, le juge préfère la réponse la plus longue
   dans 71 % des verdicts non nuls, significativement plus que 50 %. cohere, le
   modèle le plus court (320 tokens en moyenne, contre 488 pour groq et 987
-  pour zai), ne gagne aucune comparaison (0 victoire, 11 défaites), alors
-  qu'en notation individuelle il a la même moyenne que zai (4,83). La
-  notation humaine ne montre pas un tel écart (cohere 4,33, zai 4,50).
+  pour zai), ne gagne aucun verdict : sur ses 32 verdicts (16 comparaisons jugées dans
+  les deux ordres), 0 victoire, 22 défaites et 10 égalités. En notation
+  individuelle, il a pourtant la même moyenne que zai (4,825). La notation
+  humaine ne montre pas un tel écart (cohere 4,325, zai 4,500).
 
 ### Cohérence
 
