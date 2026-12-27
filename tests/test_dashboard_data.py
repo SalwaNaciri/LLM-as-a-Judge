@@ -112,7 +112,7 @@ def test_bundle_lists_missing_optional_folders(tmp_path):
     assert bundle.root.endswith("r1")
     assert bundle.missing_optional == ["pairwise", "rankings", "reports"]
     assert bundle.pairwise.empty and bundle.ranking.empty and bundle.reports == {}
-    assert load_bundle(RESULTS, QUESTIONS).missing_optional == ["reports"]
+    assert load_bundle(RESULTS, QUESTIONS).missing_optional == []
 
 
 def test_apply_filters_on_models_categories_and_pairs():
