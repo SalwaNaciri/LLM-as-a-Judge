@@ -643,6 +643,23 @@ def _consistency_tab(report: dict[str, Any] | None, run_dir: str) -> None:
             _table(pd.DataFrame(unstable))
 
 
+# Erreurs levées par un onglet quand un rapport JSON valide n'a pas la forme
+# attendue (clé absente, mauvais type, valeur non numérique...).
+REPORT_SHAPE_ERRORS = (KeyError, TypeError, AttributeError, ValueError, IndexError)
+
+
+def _render_report(name: str, render: Callable[..., None], *args: Any) -> None:
+    """Affiche un onglet ; un rapport incomplet donne un avertissement, pas un crash."""
+    try:
+        render(*args)
+    except REPORT_SHAPE_ERRORS as exc:
+        st.warning(
+            f"Rapport `{name}.json` incomplet ou mal formé "
+            f"({type(exc).__name__} : {exc}). Régénérez-le avec "
+            f"`python -m src.reliability.{name} --run-dir <run-dir>`."
+        )
+
+
 def reliability(bundle: ResultsBundle, filters: Filters) -> None:
     st.header("Fiabilité du juge")
     st.caption(
@@ -655,13 +672,28 @@ def reliability(bundle: ResultsBundle, filters: Filters) -> None:
         ["Accord humain/juge", "Biais de position", "Biais de verbosité", "Cohérence"]
     )
     with tabs[0]:
-        _agreement_tab(reports.get("human_agreement"), bundle.root)
+        _render_report(
+            "human_agreement",
+            _agreement_tab,
+            reports.get("human_agreement"),
+            bundle.root,
+        )
     with tabs[1]:
-        _position_tab(reports.get("position_bias"), bundle.root)
+        _render_report(
+            "position_bias", _position_tab, reports.get("position_bias"), bundle.root
+        )
     with tabs[2]:
-        _verbosity_tab(reports.get("verbosity_bias"), bundle, filters)
+        _render_report(
+            "verbosity_bias",
+            _verbosity_tab,
+            reports.get("verbosity_bias"),
+            bundle,
+            filters,
+        )
     with tabs[3]:
-        _consistency_tab(reports.get("consistency"), bundle.root)
+        _render_report(
+            "consistency", _consistency_tab, reports.get("consistency"), bundle.root
+        )
 
 
 def ranking(bundle: ResultsBundle, filters: Filters) -> None:

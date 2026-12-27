@@ -123,3 +123,50 @@ def test_details_section_shows_judge_justification(monkeypatch):
     app = select(run_app(monkeypatch, RESULTS), "Détails")
     assert app.selectbox[0].value == "q001"
     assert any("Justification du juge" in md.value for md in app.markdown)
+
+
+# --- rapports de fiabilité incomplets ou mal formés -------------------------
+
+BROKEN_REPORTS = [
+    {},
+    {"global": None},
+    {"global": {"accuracy": {"spearman": 0.5}}},
+    {"global": {"flip": "oops", "position_a_win": None}},
+    {"summary": "oops", "global": {"overall_score": {}}},
+    {"by_model": {"m": {}}, "per_model": {"m": {}}},
+    {"by_model": {"m": None}, "per_model": {"m": None}, "unstable_items": "oops"},
+]
+
+
+def run_with_reports(monkeypatch, tmp_path: Path, report: object) -> AppTest:
+    run_dir = tmp_path / "run"
+    shutil.copytree(RESULTS, run_dir)
+    for path in (run_dir / "reports").glob("*.json"):
+        path.write_text(json.dumps(report), encoding="utf-8")
+    return select(run_app(monkeypatch, run_dir), "Fiabilité du juge")
+
+
+@pytest.mark.parametrize("report", BROKEN_REPORTS)
+def test_incomplete_reports_never_crash_the_reliability_page(
+    monkeypatch, tmp_path, report
+):
+    app = run_with_reports(monkeypatch, tmp_path, report)
+    assert len(app.tabs) == 4
+
+
+def test_incomplete_report_shows_a_warning_naming_the_file(monkeypatch, tmp_path):
+    app = run_with_reports(
+        monkeypatch, tmp_path, {"global": {"accuracy": {"spearman": 0.5}}}
+    )
+    warnings = [w.value for w in app.warning]
+    assert any("human_agreement.json" in w for w in warnings)
+
+
+def test_invalid_json_report_is_skipped_with_a_warning(monkeypatch, tmp_path):
+    run_dir = tmp_path / "run"
+    shutil.copytree(RESULTS, run_dir)
+    (run_dir / "reports" / "position_bias.json").write_text(
+        "{not json", encoding="utf-8"
+    )
+    app = select(run_app(monkeypatch, run_dir), "Fiabilité du juge")
+    assert "Taux d'inversion" not in {m.label for m in app.metric}
