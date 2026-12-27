@@ -67,7 +67,7 @@ Raters work only from the grid (`rating_template.csv`, or an Excel copy of it).
 python scripts/human_rating.py unblind results/human_ratings/ratings_*.csv
 ```
 
-This step refuses to run while any error remains. It also refuses **partial coverage**: every rater must have rated every row of the grid, otherwise the number of raters would change from one answer to the next and bias the agreement. Pass `--allow-partial` only if you accept that on purpose (unrated rows are then absent for that rater). It writes `results/human_ratings/human_ratings.json`, with one record per (rater, answer):
+This step refuses to run while any error remains. It also refuses **partial coverage**: every rater must have rated every row of the grid, otherwise the number of raters would change from one answer to the next and bias the agreement. Pass `--allow-partial` only if you accept that on purpose (unrated rows are then absent for that rater). By default it writes `results/human_ratings/human_ratings.json` (use `--output` to choose another filename), with one record per (rater, answer):
 
 | Field | Content |
 | --- | --- |
@@ -78,7 +78,7 @@ This step refuses to run while any error remains. It also refuses **partial cove
 | `notes` | Free comment or `null` |
 | `rating_id` | Blind identifier (traceability) |
 
-This file is what the human/judge agreement analysis (#22) reads.
+This file is what the human/judge agreement analysis (#22) reads. The committed ratings for the `2026-12-17` pilot are stored as `results/human_ratings/human_ratings_chaimaa.json`; because `src.reliability.human_agreement` defaults to `human_ratings.json`, run it with `--human results/human_ratings/human_ratings_chaimaa.json` (see [human_agreement.md](human_agreement.md)).
 
 ## 5. Limitations
 

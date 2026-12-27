@@ -180,19 +180,21 @@ Pairwise result shape (values are illustrative; no real pairwise run is committe
 
 ## Configuration
 
-The judge reads its model from `JUDGE_MODEL` (constructor argument or environment variable). `LiteLLMJudgeClient` loads `.env` via `python-dotenv`.
+The judge reads its model from `JUDGE_MODEL` (constructor argument or environment variable). `LiteLLMJudgeClient` loads `.env` via `python-dotenv`. Optional settings are `JUDGE_REASONING_EFFORT` and `JUDGE_JSON_MODE`.
 
 Use `.env.example` as a template and never commit real keys:
 
 ```dotenv
-OPENAI_API_KEY=
-ANTHROPIC_API_KEY=
-GEMINI_API_KEY=
+GROQ_API_KEY=
+ZAI_API_KEY=
+COHERE_API_KEY=
 
 JUDGE_MODEL=
+JUDGE_REASONING_EFFORT=
+JUDGE_JSON_MODE=
 ```
 
-`JUDGE_MODEL` must be a LiteLLM model identifier. The provider API keys are the ones listed in `.env.example`.
+`JUDGE_MODEL` must be a LiteLLM model identifier (for the pilot run: `groq/qwen/qwen3.8-27b`). The candidate provider keys and other variables are listed in `.env.example`.
 
 ## How to run
 
@@ -204,6 +206,16 @@ python scripts/try_judge.py
 
 This manual script reads `JUDGE_MODEL`, evaluates the six synthetic responses in `results/responses/sample_responses.json` against `tests/fixtures/sample_questions.json`, prints the scores, and writes `results/evaluations/try_judge_output.json`.
 
+Real judge runs use `scripts/run_judge_real.py`:
+
+```bash
+python scripts/run_judge_real.py --dry-run     # offline plan, no API call
+python scripts/run_judge_real.py --real --responses results/test_run_3q.json \
+    --n 8 --seed 42 --out-dir results/judge_runs/<run-id>
+```
+
+It scores selected answers, runs pairwise comparisons in both orders, saves the ranking, and writes a resumable run directory under `results/judge_runs/<run-id>/` with `manifest.json`, `responses/`, `evaluations/`, `pairwise/`, and `rankings/`.
+
 Run the test suite with:
 
 ```bash
@@ -212,8 +224,9 @@ python -m pytest
 
 The judge tests use fake clients and make no real API calls.
 
-## Limitations / Planned
+## Limitations
 
-- Real runner responses are not available yet: model runner **#7**. The dataset (#4) is consumed in its `benchmark.json` format.
-- Human/judge agreement, position and verbosity bias, consistency checks, and the Streamlit dashboard are outside this module and are planned (Chaimaa, issues to be created).
-- The committed sample responses are synthetic (`"provider": "fictif"`), not produced by the model runner.
+- The committed sample responses are synthetic (`"provider": "fictif"`), not produced by the model runner. Real responses and judge outputs are gitignored; only the `2026-12-17` pilot run manifest is committed.
+- The pilot judge run covers 8 questions x 3 models (24 answers) and 48 pairwise comparisons (each pair in both orders). It validates the pipeline; it is not a full-scale evaluation.
+- Human/judge agreement, position bias, verbosity bias, consistency, and the dashboard live outside this module under `src/reliability/` and `dashboard/`. The pilot consistency check was not measured because it requires repeated judge evaluations.
+- The judge prompts in `prompts.py` are written in French; justifications follow the question language and JSON keys stay in English.
