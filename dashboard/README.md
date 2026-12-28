@@ -1,6 +1,6 @@
 # Dashboard
 
-Streamlit dashboard for the LLM-as-a-Judge benchmark. It reads **only** local result files: it needs no API key and makes no network call.
+Streamlit dashboard for the LLM-as-a-Judge benchmark. The result sections read **only** local files: they need no API key and make no network call. The **Test en direct** section is the exception: it calls the candidate models and the judge with the API keys from `.env`, and saves nothing.
 
 ## Run
 
@@ -10,6 +10,10 @@ From the repository root, with the virtual environment activated:
 streamlit run dashboard/app.py                                          # latest run
 streamlit run dashboard/app.py -- --run-dir results/judge_runs/2026-12-17
 ```
+
+## Test en direct
+
+Write a new question (and ideally a reference answer), choose the models and submit. The page shows each answer, the judge's scores, the pairwise verdicts and the winner: a win is 1 point and a tie 0.5, `overall_score` breaks equal points (and is the only criterion when pairwise is off). No winner is declared with fewer than two judged answers or when a pairwise comparison failed. An empty Z.AI answer is retried once with a larger token budget.
 
 ## Which run
 

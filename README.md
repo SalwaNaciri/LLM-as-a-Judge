@@ -119,13 +119,13 @@ python -m src.reliability.consistency --run-dir results/judge_runs/2026-12-17
 
 `human_agreement` defaults to `--human results/human_ratings/human_ratings.json` (the default output of `human_rating.py unblind`). The committed ratings for the `2026-12-17` pilot are in `results/human_ratings/human_ratings_chaimaa.json`, so pass that path with `--human`; without it the command fails with a missing-file error. Each analysis writes its report under `<run-dir>/reports/`. `consistency` requires repeated evaluations; the pilot has none, so the command stops with an explanatory error until `scripts/run_consistency.py` (API) is run.
 
-### Dashboard (no API)
+### Dashboard
 
 ```bash
 streamlit run dashboard/app.py -- --run-dir results/judge_runs/2026-12-17
 ```
 
-The dashboard reads only local files of one judge run (`responses/` and `evaluations/` required; `pairwise/`, `rankings/`, `reports/` optional) and makes no network call. Generated reports and run outputs are gitignored, so generate them locally (commands above) before opening the dashboard. See `dashboard/README.md`.
+The dashboard reads only local files of one judge run (`responses/` and `evaluations/` required; `pairwise/`, `rankings/`, `reports/` optional) and makes no network call, except the **Test en direct** section, which calls the models and the judge with the keys from `.env`. Generated reports and run outputs are gitignored, so generate them locally (commands above) before opening the dashboard. See `dashboard/README.md`.
 
 ## Results (pilot)
 

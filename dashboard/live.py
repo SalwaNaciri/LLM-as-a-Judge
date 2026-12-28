@@ -95,6 +95,73 @@ class LiveResult:
     models: list[ModelResult]
     pairs: list[PairResult]
     judge_error: str | None = None
+    has_reference: bool = True
+
+
+@dataclass
+class Winner:
+    model: str | None  # None : égalité ou pas de vainqueur
+    message: str
+    rule: str = ""
+    incomplete: bool = False  # un appel au juge a échoué
+
+
+def pick_winner(live: LiveResult) -> Winner:
+    """Désigne le modèle gagnant à partir des verdicts du juge.
+
+    Avec les paires : victoire = 1 point, égalité = 0,5 ; à égalité de points,
+    la note globale départage. Sans les paires : la note globale seule. Aucun
+    vainqueur avec moins de deux réponses jugées ou une paire incomplète.
+    """
+    scores = {
+        item.model: item.evaluation.get("overall_score")
+        for item in live.models
+        if item.evaluation and item.evaluation.get("status") == "success"
+    }
+    incomplete = any(
+        item.evaluation and item.evaluation.get("status") != "success"
+        for item in live.models
+    ) or any(pair.verdict is None for pair in live.pairs)
+
+    if live.pairs:
+        if any(pair.verdict is None for pair in live.pairs):
+            return Winner(
+                None,
+                "Pas de vainqueur : une comparaison par paires a échoué.",
+                incomplete=True,
+            )
+        points: dict[str, float] = {}
+        for pair in live.pairs:
+            for model in pair.pair:
+                if pair.verdict == model:
+                    gained = 1.0
+                elif pair.verdict == "tie":
+                    gained = 0.5
+                else:
+                    gained = 0.0
+                points[model] = points.get(model, 0.0) + gained
+        rule = (
+            "Règle : victoire = 1 point, égalité = 0,5 dans les comparaisons "
+            "par paires ; à égalité de points, la note globale départage."
+        )
+    else:
+        if len(scores) < 2:
+            return Winner(
+                None,
+                "Pas de vainqueur : il faut au moins deux réponses jugées.",
+                incomplete=incomplete,
+            )
+        points = dict(scores)
+        rule = "Règle : meilleure note globale (comparaison par paires désactivée)."
+
+    best = max(points.values())
+    leaders = [model for model, value in points.items() if value == best]
+    if len(leaders) > 1 and all(model in scores for model in leaders):
+        top = max(scores[model] for model in leaders)
+        leaders = [model for model in leaders if scores[model] == top]
+    if len(leaders) == 1:
+        return Winner(leaders[0], f"Vainqueur : {leaders[0]}", rule, incomplete)
+    return Winner(None, f"Égalité entre {' et '.join(leaders)}", rule, incomplete)
 
 
 def build_messages(question: str) -> list[dict[str, str]]:
@@ -107,11 +174,20 @@ def build_messages(question: str) -> list[dict[str, str]]:
 def default_generate(
     provider: str, messages: list[dict[str, str]]
 ) -> tuple[str, float]:
-    """Génère avec le runner des candidats (vrais appels API)."""
+    """Génère avec le runner des candidats (vrais appels API).
+
+    Une réponse vide est retentée une fois avec `empty_retry_max_tokens`
+    quand le modèle en définit un (cas de Z.AI).
+    """
     from src.models.candidate_runner import generate_candidate
 
     response = generate_candidate(provider, messages)
-    return response.content, response.latency_seconds
+    content, latency = response.content, response.latency_seconds
+    retry_max_tokens = CANDIDATE_MODELS[provider].empty_retry_max_tokens
+    if not (content or "").strip() and retry_max_tokens:
+        retry = generate_candidate(provider, messages, max_tokens=retry_max_tokens)
+        content, latency = retry.content, latency + retry.latency_seconds
+    return content, latency
 
 
 def default_judge_client() -> JudgeClient:
@@ -177,7 +253,13 @@ def run_live_test(
                 item.error = "réponse vide"
         results.append(item)
 
-    live = LiveResult(question=question, language=language, models=results, pairs=[])
+    live = LiveResult(
+        question=question,
+        language=language,
+        models=results,
+        pairs=[],
+        has_reference=bool(reference),
+    )
     answered = [item for item in results if item.status == "success"]
     if not answered:
         return live
@@ -271,6 +353,23 @@ def _verdict_label(verdict: str | None) -> str:
 def render_result(live: LiveResult) -> None:
     if live.judge_error:
         st.error(f"Juge indisponible : {live.judge_error}")
+
+    if not live.has_reference:
+        st.warning(
+            "Pas de réponse de référence : le juge note sans point de comparaison, "
+            "les scores sont moins fiables."
+        )
+
+    if not live.judge_error and any(m.status == "success" for m in live.models):
+        winner = pick_winner(live)
+        if winner.model:
+            st.success(f"🏆 {winner.message}")
+        else:
+            st.info(winner.message)
+        if winner.rule:
+            st.caption(winner.rule)
+        if winner.incomplete:
+            st.warning("Résultat incomplet : un appel au juge a échoué.")
 
     scores = _scores_frame(live.models)
     if not scores.empty:
